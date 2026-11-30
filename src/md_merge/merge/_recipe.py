@@ -23,6 +23,7 @@ _AUTO_FILENAMES: dict[str, str] = {
     "mdfilename":           "work_{base}_merged.md",
     "idcollectfilename":    "work_{base}_idcollect.yaml",
     "idresolvedfilename":   "work_{base}_idresolve.yaml",
+    "bookindexfilename":    "{base}_bookindex.yaml",
     "renderedfilename":     "{base}_rendered.md",
     "pdffilename":          "{base}.pdf",
     "htmlfilename":         "{base}.html",
@@ -752,6 +753,9 @@ def collect_procedure_items(
             items.append("{{pagebreak}}")
         elif op == "insertvfill":
             items.append("{{vfill}}")
+        elif op == "insertindex":
+            # 巻末索引の展開位置（pandoc 段が索引ページに置き換える。docs/design_book_index.md）
+            items.append("{{printindex}}")
     return items
 
 
@@ -944,6 +948,9 @@ def resolve_input_dirs(recipe: dict, yaml_path: Path, workdir: Path | None) -> l
     Relative paths (including '.') are resolved relative to the YAML file's directory.
     The deprecated input.dirs is read as fragment.dirs by normalize_recipe (_source_keys.py).
     Falls back to [workdir or yaml_path.parent] when nothing is specified.
+    Omitting fragment.dirs is silent when the fallback is the YAML directory
+    (same as the conventional ``['.']``); it warns only when a workdir that
+    differs from the YAML directory makes the fallback search somewhere else.
     """
     section = fragment_section(recipe)
     yaml_dir = yaml_path.parent
@@ -952,9 +959,18 @@ def resolve_input_dirs(recipe: dict, yaml_path: Path, workdir: Path | None) -> l
 
     dirs_val = section.get("dirs")
     if dirs_val is None:
-        logging.warning(
-            "fragment.dirs が指定されていません。fragment.dirs の指定を推奨します。"
-        )
+        if base.resolve() != yaml_dir.resolve():
+            logging.warning(
+                "fragment.dirs が指定されていないため、部品ファイル（MD/PPTX）を "
+                "workdir (%s) から探します（レシピ YAML のディレクトリではありません）。"
+                "YAML のディレクトリから探す場合は fragment.dirs: ['.'] を指定してください。",
+                base,
+            )
+        else:
+            logging.debug(
+                "fragment.dirs 省略: レシピ YAML のディレクトリ (%s) から部品ファイルを探します。",
+                base,
+            )
     else:
         entries = dirs_val if isinstance(dirs_val, list) else [dirs_val]
         for entry in entries:

@@ -13,7 +13,7 @@
 | 101-special-variable | スライド番号でファイル名を自動化し export 指示をコピペで済ませる | `<__BASEFILENAME__>`, `<__SLIDENUM__>`, `<__FILENAME__>` | **既存** |
 | 102-pdf | 切り出した MD を PDF にする | `ppt_to_pdf` / `ppt_build --pdf`, レシピ `pandoc` | 新規（移植元: pdf1_minimum） |
 | 103-pdf-cover-toc | PDF に表紙と目次を付ける | `cover-md`, `COVER_*` 変数（`COVER_TITLE` / `COVER_IMAGE` 等）, `defaults`（目次の深さ） | 新規（移植元: pdf1_minimum） |
-| 104-chapter-section-number | 章・節に番号を振り、本文から番号付きで参照する | `{{#id:chapter/section:PART:LOCAL}}`, `{{num:}}`, `{{label:}}`, スライドの `#CHAPT#` / `#SECTION#` | 新規（移植元: pm2_simple_numbering, pm3_chapter_marker_numbering） |
+| 104-chapter-section-number | 章・節に番号を振り、本文から番号付きで参照する | `{{#id:chapter/section:PART:LOCAL}}`, `{{num:}}`, `{{label:}}`, スライドの `#CHAPTER#` / `#SECTION#` | 新規（移植元: pm2_simple_numbering, pm3_chapter_marker_numbering） |
 | 105-merge-pptx | 複数の pptx を 1 本に結合する | `procedure` の `insertpptx`, `ppt_to_pptx` 相当 | 新規（移植元: pm1_simple_ppt_merge） |
 | 106-pdf-pptx-sync | 同じソースから結合 pptx と PDF を一度に作る（番号もそろう） | `ppt_build --pdf ...`（1 回の render から複数出力） | 新規 |
 

@@ -16,6 +16,7 @@
 | ---- | ------------ |
 | mg | `merge` |
 | ic | `idcollect` |
+| bi | `bookindexcollect`（表には列を設けず、備考に記載） |
 | ir | `idresolve` |
 | rd | `render` |
 | pd | `pandoc` |
@@ -55,6 +56,7 @@
 | `output.checkfilename`        |  R  |     |     |     |     |     |  R  |     |     |     |     |     | `checkgen` が生成（W）、`mg` が読んで insertmd を、`pm` が読んで insertpptx を整合性チェック。省略時は `targetbasefilename` から `{base}_check.yaml` を自動生成 |
 | `output.insertsamplefilename` |     |     |     |     |     |     |     |     |  W  |     |     |     | `me`（pptmdexport）が procedure 貼り付け用サンプル（insertpptx／insertmd／ミックスの3ブロック）を生成。省略時は `targetbasefilename` から `{base}_insertsample.yaml` を自動生成 |
 | `output.idcollectfilename`    |     |  W  |  R  |     |     |     |     |     |     |     |     |     | 省略時は `targetbasefilename` から自動生成                                      |
+| `output.bookindexfilename`    |     |     |     |     |  R  |     |     |     |     |     |     |     | 巻末索引の索引データ YAML（`kind: bookindex`）。`bi`（bookindexcollect）が書き（W）、`pd` が `{{printindex}}` の展開に読む。省略時は `targetbasefilename` から `{base}_bookindex.yaml`、それも無ければ `mdfilename` と同じ場所の `<stem>_bookindex.yaml`。パイプラインでも削除しない（後工程に渡せる成果物） |
 | `output.idresolvedfilename`   |     |     |  W  |  R  |     |     |  R  |     |     |     |     |     | pm は `{{num/title/label:}}` 参照置換にも使用。省略時は `targetbasefilename` から自動生成 |
 | `output.renderedfilename`     |     |     |     |  W  |  R  |  R  |     |     |     |     |     |  R  | 省略時は `targetbasefilename` から自動生成。tr は `transfer.inputmd` 省略時のフォールバック  |
 | `output.pdffilename`          |     |     |     |     |  W  |     |     |     |     |     |     |     | `--html`/`--reveal` 未指定時。省略時は `targetbasefilename` から自動生成     |
@@ -99,7 +101,7 @@
 
 | キー | mg | ic | ir | rd | pd | ur | pm | ie | me | pe | cr | 備考 |
 | ---- |:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:| ---- |
-| `fragment.dirs` | R |  |  |  |  |  | R |  |  |  |  | 部品ファイル（MD/PPTX）の検索パス一覧。リスト可で先頭から順に探索。各エントリは**レシピ YAML のあるディレクトリ基準**で解決（`workdir`・`data-dir` の影響を受けない）。慣例として先頭に `.`（YAML のあるディレクトリ）を置く（無い場合は警告）。省略時は警告のうえ `workdir`（または YAML の親）にフォールバック。checkgen / checkverify / validate / explain も insertmd の解決に使う |
+| `fragment.dirs` | R |  |  |  |  |  | R |  |  |  |  | 部品ファイル（MD/PPTX）の検索パス一覧。リスト可で先頭から順に探索。各エントリは**レシピ YAML のあるディレクトリ基準**で解決（`workdir`・`data-dir` の影響を受けない）。慣例として先頭に `.`（YAML のあるディレクトリ）を置く（無い場合は警告）。省略時は `workdir`（または YAML の親）にフォールバック（YAML の親なら `["."]` と同じなので警告なし。`workdir` が YAML のディレクトリと異なるときだけ警告）。checkgen / checkverify / validate / explain も insertmd の解決に使う |
 
 ---
 
@@ -110,7 +112,8 @@ pptx から画像・MD・図版 YAML を取り出す元（cropsrc）と、crop �
 | キー | mg | ic | ir | rd | pd | ur | pm | ie | me | pe | cr | 備考 |
 | ---- |:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:| ---- |
 | `source.cropsrc.pptx` |  |  |  |  |  |  |  | R | R | R |  | 辞書またはリスト形式。pptyamlexport と `--preprocess` も読む |
-| `source.cropsrc.pdf` |  |  |  |  |  |  |  | R |  | W |  | pe が生成、ie が読む。省略時は `<outputdir>/<pptx の stem>_slides.pdf` |
+| `source.cropsrc.pdf` |  |  |  |  |  |  |  | R |  | W |  | pe が生成、ie が読む。省略時は `source.croppdfdir` があれば `<croppdfdir>/<pptx の stem>_slides.pdf`、無ければ `<outputdir>/<pptx の stem>_slides.pdf` |
+| `source.croppdfdir` |  |  |  |  |  |  |  | R |  | W |  | `cropsrc.pdf` 省略時にスライド PDF を置くディレクトリ。`<pptx の stem>_slides.pdf` をここに出す。相対パスは `workdir`（省略時は YAML の親）基準。`cropsrc.pdf` を書いたエントリには効かない |
 | `source.cropsrc.dpi` |  |  |  |  |  |  |  | R |  |  |  | 省略時 150 |
 | `source.cropimagedirs` |  |  |  |  |  |  |  |  |  |  | R | crop 専用。RANGE 付き画像を探すディレクトリ。リスト可。省略時は `workdir`（または YAML の親） |
 
@@ -207,16 +210,31 @@ include-in-header:
 
 | キー | ir | rd | pm | 備考 |
 | ---- |:--:|:--:|:--:| ---- |
-| `indexer.pptxnumbering` |  | R | R | `no`（既定）/ `chapt_section` / `idresolve` |
+| `indexer.pptxnumbering` |  | R | R | `no`（既定）/ `chapter_section` / `idresolve`。従来の `chapt_section` も `chapter_section` と同じ意味で受け付ける |
 | `indexer.autoid` |  |  |  | **merge** が参照。`true` で、結合済み MD の `#`/`##`/`###` 見出しのうち `{{#id:}}` の無いものに `{{#id:chapter/section/subsection:AUTOHEAD:N}}` を自動で付ける（既定 `false`。原稿は書き換えない）。番号が付くのは `pptxnumbering` が `no` 以外のとき（`idresolve` 推奨）。スライドタイトルには効かない。詳細は `docs/spec/md_pipeline.md`「#id の自動付与」 |
 | `indexer.delimiter` | R |  | R | 節番号の区切り文字。既定 `"."` |
 | `indexer.separator` | R |  | R | 番号とタイトルの区切り文字。既定 `") "` |
-| `indexer.chapter_marker` |  |  | R | 既定 `"#CHAPT#"`。`chapt_section` モードのみ |
-| `indexer.section_marker` |  |  | R | 既定 `"#SECTION#"`。`chapt_section` モードのみ |
-| `indexer.subsection_marker` |  |  | R | 既定 `"#SUBSECTION#"`。`chapt_section` モードのみ |
-| `indexer.stay_marker` |  |  | R | 既定 `"#STAY#"`。`chapt_section` モードのみ |
+| `indexer.chapter_marker` |  |  | R | 既定 `"#CHAPTER#"`。`chapter_section` モードのみ。`"#CHAPTER#"`（既定）か `"#CHAPT#"` のときは両方の記法を章マーカーとして扱う。それ以外の文字列ではその文字列だけ |
+| `indexer.section_marker` |  |  | R | 既定 `"#SECTION#"`。`chapter_section` モードのみ |
+| `indexer.subsection_marker` |  |  | R | 既定 `"#SUBSECTION#"`。`chapter_section` モードのみ |
+| `indexer.stay_marker` |  |  | R | 既定 `"#STAY#"`。`chapter_section` モードのみ |
 | `indexer.deletecsl` |  |  | R | **結合済み pptx** に対する CSL 処理。true=CSL スライド削除処理 / false=CSL マーカー消去処理。個別 pptx の前処理と ppt_to_* パイプラインでは参照されない |
 | `indexer.deletecsp` |  |  | R | `#CSP#` シェイプを削除するか |
+
+---
+
+## bookindex セクション（巻末索引）
+
+`bi`（bookindexcollect）と `pd`（pandoc）が参照する。どのキーも省略でき、`bookindex:` が無くても印（`[語]{.index}` / `{{idx:}}`）と `{{printindex}}` があれば既定値で動く。設計は `docs/design_book_index.md`、動作は `docs/spec/md_pipeline.md`「bookindexcollect」。
+
+| キー | bi | pd | 備考 |
+| ---- |:--:|:--:| ---- |
+| `bookindex.terms` | R |  | よみの辞書 YAML（`kind: bookindex_terms` / `terms: {見出し語: よみ}`）。レシピのディレクトリ基準。リスト可（後のファイルが優先）。よみの優先順は本文の `yomi=` ＞ 辞書 ＞ 自動（かな・英数字・記号だけの語） |
+| `bookindex.missing-yomi` | R |  | `warn`（既定）/ `error`。漢字などを含むのによみが無い語の扱い。`warn` は警告して「その他」グループに入れる |
+| `bookindex.group-heads` |  | R | `true`（既定）でグループ見出し（記号・数字 / A〜Z / あ か さ … わ / その他）を出す |
+| `bookindex.page-range` |  | R | `true`（既定）で連続するページを `12–14` にまとめる（PDF） |
+| `bookindex.columns` |  | R | PDF の索引ページの段数（既定 `2`） |
+| `bookindex.html` |  | R | HTML での `{{printindex}}`。`drop`（既定。出さない）/ `sections`（語 → 出現した節の番号の一覧。`output.idresolvedfilename` を読む） |
 
 ---
 
@@ -226,10 +244,11 @@ include-in-header:
 | ---- |:--:|:--:|:--:| ---- |
 | `vars.*` | R | R | R | 変数置換に使用。`mg` は chapter/section タイトルと `insertvar`、`rd` は `{{v:VAR}}`、`pm` はスライドテキスト。表紙（`cover-md` / `htmlcover`）でも `{{v:VAR}}` を置換し、`COVER_TITLE` / `COVER_AUTHOR` / `COVER_SUBTITLE` は PDF の文書プロパティにも使う（`docs/spec/output_formats.md`「PDF の文書プロパティ」）。条件ブロック `{{#if:NAME}}` は merge（insertmd）・pptmdexport・pptyamlexport でも使う。CLI の `--var NAME=VALUE` で上書きできる |
 | `params.*` | R | R | R | 切り替え（`when.var` / `{{#if}}`）に使う変数の宣言。`type`（`bool`/`string`）・`values`・`default`・`description`。`--var` で渡さなければ `default`。宣言があるレシピでは未宣言の名前・取りうる値でない値を読み込み時にエラーにする。`va --list-params` で一覧。詳細は `docs/spec/md_pipeline.md` |
-| `procedure` | R |  | R | `mg` は `insertmd`/`insertvar`/`chapter`/`section`/`subsection`/`insertvspace`/`insertpagebreak`/`insertvfill`（version 2 以降は略記の `insertmdpages`/`insertvfillpagebreak` も）、`pm` は `insertpptx`/`chapter`/`section`/`subsection`/`beginstay`/`endstay`。`pm` は MD 専用の操作（`insertmd`/`insertvar`/`insertvspace`/`insertpagebreak`/`insertvfill`）も**許可はするが無視**する（同一 procedure を mg と pm で共用できるようにするため） |
+| `procedure` | R |  | R | `mg` は `insertmd`/`insertvar`/`chapter`/`section`/`subsection`/`insertvspace`/`insertpagebreak`/`insertvfill`/`insertindex`（version 2 以降は略記の `insertmdpages`/`insertvfillpagebreak` も）、`pm` は `insertpptx`/`chapter`/`section`/`subsection`/`beginstay`/`endstay`（insertpptx には chapter_section 用の付属キー `chapter`/`section`/`subsection`/`nonumbering`/`stay` も書ける。`docs/spec/pptx.md`）。`pm` は MD 専用の操作（`insertmd`/`insertvar`/`insertvspace`/`insertpagebreak`/`insertvfill`/`insertindex`）も**許可はするが無視**する（同一 procedure を mg と pm で共用できるようにするため） |
 | `procedure[].when` | R |  | R | 項目の条件付き適用。`command` / `not_command`（起動サブコマンド名）、`var`（`vars:` ＋ `--var` に対する条件式 `NAME` / `!NAME` / `NAME=VALUE` / `NAME!=VALUE`）。値は文字列またはリスト。`ck`/`cv`/`va` は条件を無視して全項目を対象にする。詳細は `docs/spec/md_pipeline.md` |
 | `procedure[].range-max` | R |  |  | `insertmd` / `insertmdpages` のファイル名が `[from-END]`（残り全部。`[1,2,4-END]` のようにカンマ区切りの一部でも可）のときに数える上限の番号（1 以上の整数、省略時 99）。それ以外のファイル名では無視（validate が警告）。詳細は `docs/spec/md_pipeline.md`「残り全部」 |
 | `procedure[].insertmdpages` | R |  | R | （version 2 以降）`insertmd` と同じファイル名（`[from-to]` / `[1,2,4-END]` レンジ可）を展開し、各 MD の間に `insertvfill` + `insertpagebreak` を挟んだ insertmd の並びにする略記。1 ファイルなら insertmd と同じ。読み込み時に展開される（`pm` では insertmd と同じく無視）。詳細は `docs/spec/md_pipeline.md` |
+| `procedure[].insertindex` | R |  | R | 値なし。巻末索引の位置 `{{printindex}}` を 1 行挿入する（見出し「索引」などは別に書く）。pandoc 段が索引ページに置き換える（`pm` では無視）。詳細は `docs/design_book_index.md` |
 | `procedure[].insertvfillpagebreak` | R |  | R | （version 2 以降）値なし。`insertvfill` + `insertpagebreak` の 2 行の略記で、読み込み時に展開される（`pm` では無視）。詳細は `docs/spec/md_pipeline.md`「下を埋めて改ページ」 |
 | `procedure[].group` | R |  | R | （version 2 以降）項目のリストを束ねる。同じ要素の `when:` が配下の全項目に掛かる（項目自身の `when:` とは AND、入れ子可）。書けるキーは `group` / `when` / `description`。読み込み時に展開される。詳細は `docs/spec/md_pipeline.md` |
 | `separator.enabled` |  |  | R | `insertpptx` 間に空白スライドを挿入するか |
@@ -251,5 +270,5 @@ include-in-header:
 
 | コマンド | 構成ステップ |
 | -------- | ------------ |
-| `crop_to_pdf` | `crop` → `merge` → `idcollect` → `idresolve` → `render` → `pandoc` |
-| `ppt_to_pdf` | `pptpdfexport` → `pptimgexport` → `pptmdexport` → `merge` → `idcollect` → `idresolve` → `render` → `pandoc` |
+| `crop_to_pdf` | `crop` → `merge` → `idcollect` → `bookindexcollect` → `idresolve` → `render` → `pandoc` |
+| `ppt_to_pdf` | `pptpdfexport` → `pptimgexport` → `pptmdexport` → `merge` → `idcollect` → `bookindexcollect` → `idresolve` → `render` → `pandoc` |

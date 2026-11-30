@@ -52,7 +52,7 @@ pptmdmerge merge sample.yaml
 | ステップ | 内容 |
 | ------ | ---- |
 | 入力解決 | 位置引数 `INPUT` で指定された YAML ファイルを読み込む |
-| `fragment.dirs` 解決 | insertmd の MD を探すディレクトリ一覧。相対パスはレシピ YAML のあるディレクトリ基準で解決する。省略時は警告のうえ `workdir`（省略時は YAML ファイルの親ディレクトリ）を使う。旧 `fragment.dirs` は非推奨（読み替えて警告）、`input.mddir` はエラー（[recipe_key_reference.md](../recipe_key_reference.md) の「旧 input セクション」） |
+| `fragment.dirs` 解決 | insertmd の MD を探すディレクトリ一覧。相対パスはレシピ YAML のあるディレクトリ基準で解決する。省略時は `workdir`（省略時は YAML ファイルの親ディレクトリ）を使う。警告は `workdir` が YAML のディレクトリと異なるときだけ出す（YAML の親なら `["."]` と同じ結果のため）。旧 `fragment.dirs` は非推奨（読み替えて警告）、`input.mddir` はエラー（[recipe_key_reference.md](../recipe_key_reference.md) の「旧 input セクション」） |
 | ファイル収集 | `procedure` を走査し、`insertmd` はファイルパスを収集（ファイル名のレンジ展開を含む。後述）、`insertvar` は変数の値を引く（後述）、`chapter`/`section`/`subsection` はマーカーコメント行を、`insertvspace`/`insertpagebreak`/`insertvfill` は semantic リーフ記法（`{{vspace:N}}` 等）を生成する |
 | 出力先解決 | `output.mdfilename` > `output.targetbasefilename`（`<base>_merged.md`）> 自動生成（`<yaml_stem>_merge.md`）の優先順で決定する。`output.outputdir` が指定されている場合はその下に配置する |
 | 上書きガード | `--force` なしで出力先に既存ファイルがある場合はエラー（終了コード 1）とする |
@@ -511,6 +511,7 @@ procedure:
 | `insertpagebreak` | なし | `{{pagebreak}}` | 改ページ |
 | `insertvfill` | なし | `{{vfill}}` | 残り高を埋める |
 | `insertvfillpagebreak` | なし | `{{vfill}}` + `{{pagebreak}}` | 残り高を埋めて改ページ（insertvfill + insertpagebreak の略記。version 2 以降） |
+| `insertindex` | なし | `{{printindex}}` | 巻末索引の位置。pandoc 段が索引ページに置き換える（[bookindexcollect](#bookindexcollect)） |
 
 ```yaml
 procedure:
@@ -665,11 +666,33 @@ pptmdmerge idcollect recipe.yaml
 
 | フィールド | 説明 |
 | ---------- | ---- |
-| `IDENTIFIER_TYPE` | `chapter` / `section` / `subsection` / `image` / `var`。未知の値は警告を出したうえで受け入れ、処理を続行する |
-| `PART_ID` | パート識別子 |
+| `IDENTIFIER_TYPE` | `chapter` / `section` / `subsection` / `image` / `var`。採番の種類を決める（番号が付くのは `chapter` / `section` / `subsection` / `image` だけ。[採番ロジック](#numberinglabel-付与ロジック)）。未知の値は警告を出したうえで受け入れ、処理を続行する（番号・label は空） |
+| `PART_ID` | パート識別子（FULL_ID の一部として使うだけで、意味は持たない。`AUTOHEAD` は予約語） |
 | `LOCAL_ID` | ローカル識別子 |
 
 3 つの部は最初の 2 つの `:` で区切る。`IDENTIFIER_TYPE` と `PART_ID` には `:` を含められないが、`LOCAL_ID` は `:` を含んでよい（例: `{{#id:section:p:a:b}}` は `LOCAL_ID` = `a:b`）。どの部も空にはできない。
+
+#### FULL_ID の重複
+
+同じ FULL_ID の `{{#id:}}` が結合済み MD に 2 回以上あると、`idcollect` が出現位置（行番号と `source`）を並べて警告する（エラーにはしない）。重複したままだと採番は出現ごとに進むが、render の見出し置換と参照（`{{num:}}` 等）はどちらも**後に出たほうの 1 件**に結び付くため、番号や参照が黙ってずれる。pptmerge（idresolve）はノートのマーカーごとに「resolved に N 件あります」と警告し、そのスライドのタイトルは置換しない。
+
+#### 別名（`{{alias:名前}}`）
+
+`{{#id:}}` と同じ行に `{{alias:名前}}` を書くと、その ID に別名が付き、参照を `@名前` で書ける。
+
+```markdown
+{{#id:section:guide:install}} {{alias:install}}
+## 導入
+
+詳しくは {{label:@install}} を参照。
+```
+
+- TYPE・PART・LOCAL を後で変えても（ファイル名・スライド番号由来の ID を付け直しても）、別名を変えなければ参照は壊れない。
+- 使える参照: `{{num:@名前}}` / `{{title:@名前}}` / `{{label:@名前}}` / `{{rawtitle:@名前}}`（MD 本文・見出し）、`{{num:}}` / `{{title:}}` / `{{label:}}`（pptx ノート）、`{{enclosenum:@名前}}` / `{{titlelabel:@名前}}`（pptmerge idresolve）。FULL_ID での参照もそのまま使える。
+- 名前には空白・`:`・`@`・`{`・`}` を使えない（日本語は可）。使えない名前は警告して無視する。
+- 別名は文書全体で一意にする。同じ別名が複数の ID にあると `idcollect` が警告し、参照は後に出たほうに結び付く。
+- 1 行に `{{#id:}}` が複数あるときは、先頭の ID に付く（警告）。`{{#id:}}` の無い行の `{{alias:}}` は効かない（`validate` が警告）。
+- render はマーカーを出力から除去する。inventory / resolved のエントリには `alias` フィールドとして入る。
 
 #### 形式が不正なマーカー
 
@@ -690,6 +713,7 @@ pptmdmerge idcollect recipe.yaml
 | エントリフィールド | 内容 |
 | ------------------ | ---- |
 | `full_id` | `<IDENTIFIER_TYPE>:<PART_ID>:<LOCAL_ID>` |
+| `alias` | `{{alias:名前}}` で付けた別名（あるときだけ） |
 | `location.file` | 結合済み MD の YAML 基準相対パス |
 | `location.line` | 結合済み MD 上の行番号 |
 | `source.md` | 検出元ソース MD の YAML 基準相対パス |
@@ -704,6 +728,91 @@ ID マーカー行の**直後の行**を検査し、`#` / `##` / `###` で始ま
 | 直後の行が `#`/`##`/`###` で始まる | `#` プレフィックスと空白を除いた文字列を `title` に設定する |
 | `identifier_type` が `chapter`/`section`/`subsection` で見出しレベルが期待値と異なる | 警告を出力するが `title` は受け入れる（`chapter`→`#`, `section`→`##`, `subsection`→`###`） |
 | 直後の行が見出しで始まらない | 警告を出力し、`title` を `TITLE NOT FOUND` とする |
+
+---
+
+## bookindexcollect
+
+### 概要
+
+`merge` で生成した結合済み MD から**巻末索引の印**を集め、語ごとに「どの #id ブロックに出たか」を記した索引データ YAML（`kind: bookindex`）を生成する。PDF（Typst）の索引ページは、pandoc 段がこの YAML を読んで `{{printindex}}` の位置に組む。pandoc を通さずに、索引データだけを別の後工程に渡すこともできる。設計は [design_book_index.md](../design_book_index.md)。
+
+`ppt_to_pdf` / `crop_to_pdf` / `ppt_build --pdf` では `idcollect` の直後に自動で走る。
+
+### 使用例
+
+```bash
+pptmdmerge bookindexcollect recipe.yaml
+```
+
+### 固有オプション
+
+| オプション | 説明 | 必須 |
+| ---------- | ---- | ---- |
+| `--workdir` / `-w` DIR | input / output の相対パスをこのディレクトリ基準で解釈する | 任意 |
+| `--force` | 既存の索引データを上書きする | 任意 |
+
+### 記法
+
+| 記法 | 意味 |
+|---|---|
+| `[語]{.index}` | 本文の語に印を付ける（語は本文にそのまま出る）。`.term` などと併用できる（`[語]{.term .index}`） |
+| `[語]{.index yomi=よみ}` | よみを指定する（並べ替えに使う） |
+| `[ASTの]{.index key=構文木}` | 索引に載せる見出し語を、表示と別にする |
+| `{{idx:見出し語}}` / `{{idx:見出し語:よみ}}` | 本文に何も出さない印。区切りは `:`（見出し語に `:` を含めたいときは span を使う）。段落の途中にも書ける |
+| `{{printindex}}`（単独行） | 索引ページの位置。procedure の `- insertindex` でも挿入できる |
+
+- 名前は大文字小文字を区別する（`{{IDX:}}` は印にならない）。
+- コードフェンスとインラインコードの中は印にならない。
+- `{{noref}}` / `{{noref:begin}}`…`{{noref:end}}` の中でも印は有効（印を解釈するのは render ではなく pandoc 段のため）。
+- 見出し語の同一性は、空白の連続を 1 つにした文字列の完全一致で判定する（英字の大小は区別する）。span の中の強調記号（`*` / `_`）・インラインコードの `` ` ``・バックスラッシュエスケープは外す。
+- 見出しに書いた印は、`{{title:}}` / `{{label:}}` / `{{rawtitle:}}` の参照先と `{{sectionlist}}` には写さない（写すと参照した場所も索引に載るため）。
+
+### 入力
+
+| 項目 | 説明 |
+| ---- | ---- |
+| 入力 YAML | `output.mdfilename` と `bookindex:` セクション（[recipe_key_reference](../recipe_key_reference.md#bookindex-セクション巻末索引)） |
+| 結合済み MD | `output.outputdir / output.mdfilename`。render 前に読むのは、render が `{{#id:}}` マーカーを消すため |
+| よみの辞書 | `bookindex.terms`（`kind: bookindex_terms`、`terms: {見出し語: よみ}`）。任意 |
+
+### 出力
+
+`output.bookindexfilename`（省略時は `targetbasefilename` から `<base>_bookindex.yaml`、それも無ければ `mdfilename` と同じ場所の `<stem>_bookindex.yaml`）に、スキーマ [md_bookindex_spec.yaml](../md_bookindex_spec.yaml) 準拠の YAML を出力する。パイプラインでも作業ファイルとして削除しない。
+
+- 印が 1 つも無いときは書き出さない。前回の索引データが残っていれば削除する（pandoc 段が古い索引を出さないように）。
+- **#id ブロック**は `chapter` / `section` / `subsection` の `{{#id:}}`（`indexer.autoid` が付けた `AUTOHEAD` も含む）から次の同種マーカーの手前まで。`image` / `var` の id は区切りにしない。最初の見出し id より前の印は `id: null`。
+- 出現は文書順。同じブロック・同じソースファイルで続けて出た印は 1 件にまとめ、`count` に回数を持つ。
+- 番号やタイトルは持たない。必要なら `idresolve` の `id_map` と FULL_ID で突き合わせる。
+
+### 並べ替え
+
+| 段 | 内容 |
+|---|---|
+| グループ | 「記号・数字」→「A」〜「Z」→「あ」「か」「さ」「た」「な」「は」「ま」「や」「ら」「わ」→「その他」（よみの無い漢字の語） |
+| 第 1 キー | よみ（無ければ見出し語）を正規化: カタカナ → ひらがな、小書き → 並字、濁点・半濁点を外す、長音「ー」は無視 |
+| 第 2 キー | 濁点・半濁点を残したひらがな（「はし」→「ばし」→「ぱし」） |
+| 第 3 キー | 見出し語の表記 |
+| 英字の語 | よみが無いときは英字グループで大文字小文字を区別せずに並べる |
+
+よみの優先順は、本文の `yomi=` ＞ 辞書 ＞ 自動（かな・英数字・記号だけの語）。漢字などを含むのによみが無い語は警告し（`bookindex.missing-yomi: error` ならエラー）、「その他」に入れる。同じ見出し語に食い違うよみがあれば警告し、最初のよみを使う。
+
+### 索引ページ（pandoc 段）
+
+| 出力 | 印 | `{{printindex}}` |
+|---|---|---|
+| PDF（Typst） | `filters/bookindex.lua` が `#metadata("見出し語")<sem-index>` を置く（span の中身は本文に残す）。見出しの中の印は見出しの直後へ移す | 索引データの順に `#sem-bookindex(...)`（`semantic_macros.typ`）を出す。ページ番号は Typst の `query` で集め、重複を除き、本文へのリンクにする。表示はそのページの番号形式（`counter(page)`）に従う |
+| HTML | 外す（span は中身だけ、`{{idx:}}` は消す） | `bookindex.html: sections` なら「語 — 節番号, …」の一覧（リンクなし）。既定は出さない |
+| puremd / githubmd ほか | 外す | 消す |
+
+索引データが無いのに `{{printindex}}` があるときは警告して空にする。
+
+### エラー条件
+
+* 入力 YAML に `output.mdfilename` も `output.targetbasefilename` も未定義
+* 結合済み MD ファイルが存在しない
+* `bookindex.missing-yomi: error` で、よみの無い語がある
+* 出力先に既存ファイルがあり、`--force` 未指定
 
 ---
 
@@ -753,7 +862,7 @@ pptmdmerge idresolve recipe.yaml
 | `chapter`    | `cnum += 1`、`snum = 0`、`ssnum = 0` | `{cnum}` |
 | `section`    | `snum += 1`、`ssnum = 0` | `{cnum}{delimiter}{snum}` |
 | `subsection` | `ssnum += 1` | `{cnum}{delimiter}{snum}{delimiter}{ssnum}` |
-| `figure`     | `fnum += 1` | `{fnum}` |
+| `image`      | `fnum += 1` | `{fnum}` |
 | その他 | なし | `""` |
 
 `label` は `{number}{separator}{title}` で生成する（`number` が空の場合は `label` も `""`）。
@@ -815,7 +924,7 @@ pptmdmerge render recipe.yaml
 | `indexer.pptxnumbering` | 見出しへの label 置換 |
 | ------------------------ | --------------------- |
 | `no`（省略時の既定）     | スキップ（見出しタイトルを変更しない） |
-| `chapt_section`          | 実行する |
+| `chapter_section`（従来の `chapt_section` も同じ） | 実行する |
 | `idresolve`              | 実行する |
 
 ID マーカー行のコメント変換・参照変換・変数置換は `pptxnumbering` の値に関わらず常に行う。
@@ -907,7 +1016,7 @@ ID マーカー行のコメント変換・参照変換・変数置換は `pptxnu
 | `{{rawtitle:FULL_ID}}` | `rawtitle` フィールドの値（pptx スライドのタイトル枠から取得した生のタイトル。参照展開・エスケープ・番号付けで加工されない原文。pptx 由来でない場合は見出しテキストにフォールバック） |
 | `{{label:FULL_ID}}` | `label` フィールドの値  |
 
-`FULL_ID` とは `<IDENTIFIER_TYPE>:<PART_ID>:<LOCAL_ID>` の形式。`full_id` がマップに存在しない場合は警告を出力し、元のテキストのままにする。
+`FULL_ID` とは `<IDENTIFIER_TYPE>:<PART_ID>:<LOCAL_ID>` の形式。`FULL_ID` の代わりに `@名前` で[別名](#別名alias名前)を指定してもよい（`{{label:@install}}`）。`full_id`（別名）がマップに存在しない場合は警告を出力し、元のテキストのままにする。
 
 ### 3) 変数置換
 

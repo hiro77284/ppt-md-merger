@@ -37,8 +37,10 @@ from ._config import (
     slides_need_count,
     parse_log_duplicate,
 )
+from md_merge._idref import lookup_ref
 from md_merge._conditions import filter_procedure
 from md_merge._noref import apply_outside_noref
+from md_merge._procedure import INSERTPPTX_NUMBERING_KEYS
 from md_merge.merge._recipe import _AUTO_FILENAMES, get_targetbasefilename, resolve_input_dirs
 from ._slide_operation import SlideOperation, build_slide_insert_operations
 from ._slide_titles import (
@@ -375,14 +377,14 @@ def replace_basefilename_in_inserted_slides(
 
 
 _VAR_REF_RE = re.compile(r'\{\{v:([A-Za-z0-9_]+)\}\}')
-_REF_RE = re.compile(r'\{\{(num|title|label):([^:}]+:[^:}]+:[^}]+)\}\}')
+_REF_RE = re.compile(r'\{\{(num|title|label):(@[^{}:@\s]+|[^:}]+:[^:}]+:[^}]+)\}\}')
 
 
 def _resolve_ref_in_text(text: str, resolved_map: dict[str, dict]) -> str:
-    """Replace {{num/title/label:FULL_ID}} references using *resolved_map*."""
+    """Replace {{num/title/label:FULL_ID}} (or ``@alias``) references using *resolved_map*."""
     def replace(m: re.Match) -> str:
         ref_type, full_id = m.group(1), m.group(2)
-        entry = resolved_map.get(full_id)
+        entry = lookup_ref(resolved_map, full_id)
         if entry is None:
             logging.warning(
                 "pptmerge: 参照 {{%s:%s}} が resolved に見つかりません — そのまま残します",
@@ -835,6 +837,10 @@ def merge_pptx(
                 effective_vars = {**vars_map, **local_vars}
                 _t = time.perf_counter()
                 new_ops = build_slide_insert_operations(entry_file, read_path, slide_list, composed_start)
+                numbering = {k: item[k] for k in INSERTPPTX_NUMBERING_KEYS if k in item}
+                if numbering:
+                    for op in new_ops:
+                        op.numbering = dict(numbering)
                 logger.info("[timing] %s build_ops(pptx読込): %.3fs", src_path.name, time.perf_counter() - _t)
                 if effective_vars:
                     for op in new_ops:

@@ -1,4 +1,4 @@
-"""pptmerge chapt_section モードの章・節・小節番号付けのテスト。
+"""pptmerge chapter_section（旧 chapt_section）モードの章・節・小節番号付けのテスト。
 
 実行: python -m unittest discover -s tests
 """
@@ -99,7 +99,81 @@ class TestSubsection(unittest.TestCase):
         )
 
 
+class TestChapterMarkerSpelling(unittest.TestCase):
+    """#CHAPTER#（標準記法）と #CHAPT#（省略記法）はどちらも章マーカー。"""
+
+    def test_chapter_full_spelling(self):
+        self.assertEqual(
+            _run(("slide", "#CHAPTER#"), ("slide", ""), ("slide", "#CHAPTER#"), ("slide", "")),
+            ["1) T1", "1.1) T2", "2) T3", "2.1) T4"],
+        )
+
+    def test_mixed_spellings(self):
+        self.assertEqual(
+            _run(("slide", "#CHAPTER#"), ("slide", ""), ("slide", "#CHAPT#"), ("slide", "")),
+            ["1) T1", "1.1) T2", "2) T3", "2.1) T4"],
+        )
+
+    def test_both_on_one_slide_counts_once(self):
+        self.assertEqual(
+            _run(("slide", "#CHAPTER# #CHAPT#"), ("slide", ""), ("slide", "#CHAPTER#")),
+            ["1) T1", "1.1) T2", "2) T3"],
+        )
+
+    def test_explicit_legacy_marker_accepts_both(self):
+        for marker in ("#CHAPT#", "#CHAPTER#"):
+            cfg = {"indexer": {"chapter_marker": marker}}
+            self.assertEqual(
+                _run(("slide", "#CHAPTER#"), ("slide", "#CHAPT#"), config=cfg),
+                ["1) T1", "2) T2"],
+            )
+
+    def test_custom_marker_only(self):
+        cfg = {"indexer": {"chapter_marker": "@CH@"}}
+        self.assertEqual(
+            _run(("slide", "@CH@"), ("slide", "#CHAPTER#"), ("slide", "#CHAPT#"), config=cfg),
+            ["1) T1", "1.1) T2", "1.2) T3"],
+        )
+
+
+class TestNumberingModeSpelling(unittest.TestCase):
+    def test_both_mode_names_are_valid(self):
+        from md_merge.pptmerge._config import ConfigError, validate_config
+
+        for mode in ("chapter_section", "chapt_section"):
+            cfg = {"indexer": {"pptxnumbering": mode}, "procedure": []}
+            try:
+                validate_config(cfg)
+            except ConfigError as e:  # pragma: no cover - 失敗時のメッセージ用
+                if "pptxnumbering" in str(e):
+                    self.fail(f"{mode} が拒否されました: {e}")
+
+    def test_validate_insertpptx_keys_with_chapter_section(self):
+        from md_merge.validate import validate_recipe
+
+        for mode in ("chapter_section", "chapt_section"):
+            w = validate_recipe({
+                "output": {"pptxfilename": "o.pptx"}, "indexer": {"pptxnumbering": mode},
+                "procedure": [{"operation": "insertpptx", "pptxfilename": "a.pptx", "chapter": "+"}],
+            })
+            self.assertFalse([m for m in w if "procedure[0]" in m], (mode, w))
+
+
 class TestMarkerStrip(unittest.TestCase):
+    def test_chapter_markers_are_removed(self):
+        from pptx import Presentation
+        from pptx.util import Inches
+        from md_merge.pptmerge._slide_titles import _strip_chapter_section_stay_markers_from_shape
+
+        prs = Presentation()
+        slide = prs.slides.add_slide(prs.slide_layouts[6])
+        box = slide.shapes.add_textbox(Inches(1), Inches(1), Inches(3), Inches(1))
+        box.text_frame.text = "keep"
+        box.text_frame.add_paragraph().text = "#CHAPTER# 章"
+        box.text_frame.add_paragraph().text = "#CHAPT# 章"
+        _strip_chapter_section_stay_markers_from_shape(box)
+        self.assertEqual([p.text for p in box.text_frame.paragraphs], ["keep", "", ""])
+
     def test_subsection_marker_is_removed(self):
         from pptx import Presentation
         from pptx.util import Inches

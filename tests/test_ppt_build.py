@@ -15,6 +15,8 @@ from md_merge._conditions import build_context
 from md_merge._output import EXIT_BAD_INPUT, EXIT_OK
 
 _FRONT = ["pptpdfexport", "pptimgexport", "pptmdexport", "merge", "idcollect", "idresolve", "render"]
+# --pdf のときは ppt_to_pdf と同じく idcollect の直後に bookindexcollect が入る
+_FRONT_PDF = _FRONT[:5] + ["bookindexcollect"] + _FRONT[5:]
 
 
 def _names(outputs):
@@ -30,7 +32,7 @@ def _args(**kw):
 
 class TestSteps(unittest.TestCase):
     def test_single_outputs_match_legacy_pipelines(self):
-        self.assertEqual(_names(["pdf"]), _FRONT + ["pandoc"])
+        self.assertEqual(_names(["pdf"]), _FRONT_PDF + ["pandoc"])
         self.assertEqual(_names(["puremd"]), _FRONT + ["puremd"])
         self.assertEqual(_names(["githubmd"]), _FRONT + ["puremd", "githubmd"])
         self.assertEqual(_names(["notecom"]), _FRONT + ["puremd", "notecomexport"])
@@ -38,7 +40,7 @@ class TestSteps(unittest.TestCase):
 
     def test_combined_runs_front_once_and_pandoc_last(self):
         names = _names(["pdf", "githubmd", "notecom", "transfer"])
-        self.assertEqual(names, _FRONT + ["puremd", "githubmd", "notecomexport", "transfer", "pandoc"])
+        self.assertEqual(names, _FRONT_PDF + ["puremd", "githubmd", "notecomexport", "transfer", "pandoc"])
         self.assertEqual(names.count("render"), 1)
         self.assertEqual(names.count("puremd"), 1)
 
@@ -148,7 +150,7 @@ class TestPptx(unittest.TestCase):
         self.assertEqual(_names(["pptx"]), _FRONT + ["pptmerge"])
         self.assertEqual(
             _names(["pdf", "githubmd", "pptx"]),
-            _FRONT + ["puremd", "githubmd", "pptmerge", "pandoc"],
+            _FRONT_PDF + ["puremd", "githubmd", "pptmerge", "pandoc"],
         )
 
     def test_pptx_is_not_an_md_output(self):

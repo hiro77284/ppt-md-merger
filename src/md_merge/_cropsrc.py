@@ -43,16 +43,36 @@ def resolve_cropsrc_path(val: str, yaml_path: Path, workdir: Path | None) -> Pat
 AUTO_PDF_SUFFIX = "_slides"
 
 
-def auto_cropsrc_pdf_path(pptx_val: str, output_section: dict, yaml_path: Path, workdir: Path | None) -> Path:
-    """`source.cropsrc[].pdf` 省略時の PDF パス: ``output.outputdir/<pptx_stem>_slides.pdf``。"""
+def auto_cropsrc_pdf_path(
+    pptx_val: str,
+    output_section: dict,
+    yaml_path: Path,
+    workdir: Path | None,
+    croppdfdir: str | None = None,
+) -> Path:
+    """`source.cropsrc[].pdf` 省略時の PDF パス。
+
+    ファイル名は常に ``<pptx_stem>_slides.pdf``（成果物 PDF との衝突回避）。置き場所は
+    ``source.croppdfdir`` 指定時はそこ、省略時は ``output.outputdir``。
+    """
     base = resolve_base(yaml_path, workdir)
+    stem = Path(str(pptx_val)).stem
+    if croppdfdir:
+        p = Path(str(croppdfdir))
+        return (p if p.is_absolute() else (base / p).resolve()) / (stem + AUTO_PDF_SUFFIX + ".pdf")
     outdir_val = (output_section or {}).get("outputdir")
     if outdir_val:
         p = Path(str(outdir_val))
         out_dir = p if p.is_absolute() else (base / p).resolve()
     else:
         out_dir = base
-    return out_dir / (Path(str(pptx_val)).stem + AUTO_PDF_SUFFIX + ".pdf")
+    return out_dir / (stem + AUTO_PDF_SUFFIX + ".pdf")
+
+
+def croppdfdir_value(recipe: dict) -> str | None:
+    """レシピの ``source.croppdfdir``（未指定・空なら None）。"""
+    val = source_section(recipe).get("croppdfdir")
+    return str(val) if val else None
 
 
 def cropsrc_pdf_paths(recipe: dict, yaml_path: Path, workdir: Path | None) -> list[Path]:
@@ -67,5 +87,6 @@ def cropsrc_pdf_paths(recipe: dict, yaml_path: Path, workdir: Path | None) -> li
         if pdf_val:
             paths.append(resolve_cropsrc_path(str(pdf_val), yaml_path, workdir))
         elif pptx_val:
-            paths.append(auto_cropsrc_pdf_path(str(pptx_val), output_section, yaml_path, workdir))
+            paths.append(auto_cropsrc_pdf_path(
+                str(pptx_val), output_section, yaml_path, workdir, croppdfdir_value(recipe)))
     return paths

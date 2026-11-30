@@ -7,6 +7,7 @@ from pathlib import Path
 from md_merge._cropsrc import cropsrc_pdf_paths
 from md_merge._output import EXIT_BAD_INPUT, EXIT_OK, setup_logging
 from md_merge._pipeline import run_pipeline
+from md_merge.bookindexcollect import run as run_bookindexcollect
 from md_merge.idcollect import run as run_idcollect
 from md_merge.idresolve import run as run_idresolve
 from md_merge.merge import run as run_merge
@@ -36,6 +37,7 @@ _STEPS: list[tuple[str, object]] = [
     ("pptmdexport",      run_pptmdexport),
     ("merge",            run_merge),
     ("idcollect",        run_idcollect),
+    ("bookindexcollect", run_bookindexcollect),
     ("idresolve",        run_idresolve),
     ("render",           run_render),
     ("pandoc",           run_pandoc),

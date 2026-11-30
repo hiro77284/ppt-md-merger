@@ -30,6 +30,7 @@ from md_merge._output import EXIT_BAD_INPUT, EXIT_OK, setup_logging
 from md_merge._procedure import ProcedureNotationError
 from md_merge._pipeline import ALL_WORK_FILE_KEYS, run_pipeline
 from md_merge.githubmd import run as run_githubmd
+from md_merge.bookindexcollect import run as run_bookindexcollect
 from md_merge.idcollect import run as run_idcollect
 from md_merge.idresolve import run as run_idresolve
 from md_merge.merge import run as run_merge
@@ -111,6 +112,10 @@ def build_steps(outputs: list[str]) -> list[tuple[str, object]]:
     """
     sel = set(outputs)
     steps = list(_FRONT_STEPS)
+    if "pdf" in sel:
+        # 巻末索引のデータは PDF（pandoc 段）だけが使う。ppt_to_pdf と同じく idcollect の直後に置く
+        at = [name for name, _ in steps].index("idcollect") + 1
+        steps.insert(at, ("bookindexcollect", run_bookindexcollect))
     if sel & {"puremd", "githubmd", "notecom", "transfer"}:
         steps.append(("puremd", run_puremd))
     if "githubmd" in sel:

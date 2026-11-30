@@ -36,11 +36,15 @@ PROCEDURE_OPS = frozenset({
     "chapter", "section", "subsection",
     "beginstay", "endstay",
     "insertvspace", "insertpagebreak", "insertvfill",
+    "insertindex",
 })
 
 PROCEDURE_ITEM_KEYS: dict[str, frozenset] = {
     "insertmd":    frozenset({"operation", "mdfilename", "range-max"}),
-    "insertpptx":  frozenset({"operation", "pptxfilename", "slides", "separator_before", "vars"}),
+    "insertpptx":  frozenset({
+        "operation", "pptxfilename", "slides", "separator_before", "vars",
+        "chapter", "section", "subsection", "nonumbering", "stay",
+    }),
     "insertvar":   frozenset({"operation", "varname"}),
     "chapter":     frozenset({"operation", "chapter", "section", "title", "note", "id"}),
     "section":     frozenset({"operation", "section", "chapter", "title", "note", "id"}),
@@ -50,7 +54,52 @@ PROCEDURE_ITEM_KEYS: dict[str, frozenset] = {
     "insertvspace":    frozenset({"operation", "lines"}),
     "insertpagebreak": frozenset({"operation"}),
     "insertvfill":     frozenset({"operation"}),
+    "insertindex":     frozenset({"operation"}),
 }
+
+# insertpptx に書ける章・節番号のキー（pptmerge の chapter_section 用）。
+# 挿入する各スライドに、そのスライドにマーカーがあるのと同じ扱いで適用する（_slide_titles.py）。
+INSERTPPTX_COUNTER_KEYS = ("chapter", "section", "subsection")
+INSERTPPTX_FLAG_KEYS = ("nonumbering", "stay")
+INSERTPPTX_NUMBERING_KEYS = INSERTPPTX_COUNTER_KEYS + INSERTPPTX_FLAG_KEYS
+
+
+def counter_value_error(value: object) -> str | None:
+    """chapter / section / subsection の値として不正なら理由を、正しければ None を返す。
+
+    有効値: 省略（None）・整数・数字の文字列（その値に設定）・``"+"`` / ``"+N"``（加算）・
+    ``"-"`` / ``"-N"``（減算）。
+    """
+    if value is None or (isinstance(value, int) and not isinstance(value, bool)):
+        return None
+    if isinstance(value, str):
+        s = value.strip()
+        if s.isdigit() or s in ("+", "-") or (s[:1] in ("+", "-") and s[1:].isdigit()):
+            return None
+    return (
+        f"値が不正です: {value!r}"
+        "（整数・\"+\"・\"+N\"・\"-\"・\"-N\" のいずれかで指定してください）"
+    )
+
+
+def insertpptx_numbering_errors(item: dict) -> list[str]:
+    """insertpptx の chapter / section / subsection / nonumbering / stay の値を検査する。"""
+    errors: list[str] = []
+    for key in INSERTPPTX_COUNTER_KEYS:
+        if key in item:
+            msg = counter_value_error(item[key])
+            if msg:
+                errors.append(f"{key} の{msg}")
+    for key in INSERTPPTX_FLAG_KEYS:
+        if key in item and not isinstance(item[key], bool):
+            errors.append(f"{key} は true / false で指定してください: {item[key]!r}")
+    if item.get("stay") is True and any(k in item for k in INSERTPPTX_COUNTER_KEYS):
+        errors.append(
+            "stay: true と chapter / section / subsection は同時に指定できません"
+            "（stay はカウンタを進めない指定です）"
+        )
+    return errors
+
 
 # v2: 複数項目を束ねる要素（内部表現には残らない）。値は子の procedure リスト。
 GROUP_KEY = "group"
@@ -87,6 +136,7 @@ PRIMARY_ARG: dict[str, str | None] = {
     "endstay": None,
     "insertpagebreak": None,
     "insertvfill": None,
+    "insertindex": None,
     MDPAGES_OP: "mdfilename",
     VFILLPAGEBREAK_OP: None,
 }
@@ -120,8 +170,10 @@ def _check_v1_item(i: int, item: object) -> list[str]:
     for short in sorted(V2_SHORTHAND_OPS):
         if op == short or (op is None and short in item):
             return [f"procedure[{i}]: {short} は version 2 以降でのみ使えます（version: {LATEST_VERSION} にしてください）"]
-    if op is None:
-        allowed: frozenset = frozenset()
+    if op is None and "pptxfilename" in item:
+        allowed: frozenset = PROCEDURE_ITEM_KEYS[DEFAULT_OP_V1]
+    elif op is None:
+        allowed = frozenset()
     else:
         allowed = PROCEDURE_ITEM_KEYS.get(op, frozenset())
     stray = sorted(k for k in item if k in V2_OPS and k not in allowed)
@@ -156,6 +208,12 @@ def _normalize_v2_item(label: str, item: object) -> tuple[dict | None, list[str]
         return None, [
             f"{label}: 操作キーがありません（有効な操作: {', '.join(sorted(V2_OPS))}）"
         ]
+    if len(ops) > 1:
+        # 他の操作キーをすべて付属キーとして持てる操作が 1 つだけなら、それを操作とみなす
+        # （例: - insertpptx: a.pptx と同じ要素の chapter: "+" は insertpptx の付属キー）
+        owners = [k for k in ops if all(o == k or o in PROCEDURE_ITEM_KEYS.get(k, ()) for o in ops)]
+        if len(owners) == 1:
+            ops = owners
     if len(ops) > 1:
         return None, [
             f"{label}: 1 要素に操作キーが複数あります: {', '.join(repr(k) for k in ops)}"

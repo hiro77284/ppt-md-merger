@@ -8,7 +8,7 @@
 
 ### 概要
 
-`crop` → `merge` → `idcollect` → `idresolve` → `render` → `pandoc` の 6 ステップを  
+`crop` → `merge` → `idcollect` → `bookindexcollect` → `idresolve` → `render` → `pandoc` の 7 ステップを  
 1 コマンドで順に実行するパイプラインサブコマンド。  
 いずれかのステップが非ゼロ終了コードを返した時点で停止する。
 
@@ -39,9 +39,10 @@ pptmdmerge crop_to_pdf recipe.yaml --dry-run
 | 1 | 画像クロップ | `crop` |
 | 2 | MD 結合 | `merge` |
 | 3 | ID 収集 | `idcollect` |
-| 4 | ID 解決 | `idresolve` |
-| 5 | 参照レンダー | `render` |
-| 6 | PDF 変換 | `pandoc` |
+| 4 | 索引の印の収集 | `bookindexcollect` |
+| 5 | ID 解決 | `idresolve` |
+| 6 | 参照レンダー | `render` |
+| 7 | PDF 変換 | `pandoc` |
 
 ### エラー処理
 
@@ -62,7 +63,7 @@ pptmdmerge crop_to_pdf recipe.yaml --dry-run
 
 ### 概要
 
-`pptpdfexport` → `pptimgexport` → `pptmdexport` → `merge` → `idcollect` → `idresolve` → `render` → `pandoc` の 8 ステップを 1 コマンドで順に実行するパイプラインサブコマンド。いずれかのステップが非ゼロ終了コードを返した時点で停止する。共通ランナー（`md_merge/_pipeline.py`）を他の `ppt_to_*` と共有し、完了時の警告まとめも同じ形式で出力する。
+`pptpdfexport` → `pptimgexport` → `pptmdexport` → `merge` → `idcollect` → `bookindexcollect` → `idresolve` → `render` → `pandoc` の 9 ステップを 1 コマンドで順に実行するパイプラインサブコマンド。いずれかのステップが非ゼロ終了コードを返した時点で停止する。共通ランナー（`md_merge/_pipeline.py`）を他の `ppt_to_*` と共有し、完了時の警告まとめも同じ形式で出力する。
 
 ### 使用例
 
@@ -95,7 +96,7 @@ pptmdmerge ppt_to_pdf recipe.yaml --dry-run
 
 | 項目 | 内容 |
 | ---- | ---- |
-| 前処理の内容 | 単一ファイルに対する pptmerge。レシピの `procedure` は無視し、対象 pptx を `insertpptx`（`slides: all`）1 件として処理する。**一般マーカー処理のみ**（`--deletecsp`、`#TEMP#`/`#MEMO#`、`#CHAPT#`/`#SECTION#`/`#SUBSECTION#`/`#STAY#` 等）と、レシピ `vars` による `{{v:..}}` 置換を適用する。`pptmerge.stylebase` は適用しない |
+| 前処理の内容 | 単一ファイルに対する pptmerge。レシピの `procedure` は無視し、対象 pptx を `insertpptx`（`slides: all`）1 件として処理する。**一般マーカー処理のみ**（`--deletecsp`、`#TEMP#`/`#MEMO#`、`#CHAPTER#`/`#SECTION#`/`#SUBSECTION#`/`#STAY#` 等）と、レシピ `vars` による `{{v:..}}` 置換を適用する。`pptmerge.stylebase` は適用しない |
 | CSL マーカーの扱い | **一切処理しない**（後述） |
 | 出力ファイル名 | 元の pptx 名に `_preprocessed` を付加（例 `deck.pptx` → `deck_preprocessed.pptx`） |
 | 出力先 | `output.outputdir` |
@@ -113,9 +114,10 @@ Windows 専用（pptmerge が PowerPoint COM を使用する）。`--dry-run` �
 | 3 | MD テキスト抽出 | `pptmdexport` |
 | 4 | MD 結合 | `merge` |
 | 5 | ID 収集 | `idcollect` |
-| 6 | ID 解決 | `idresolve` |
-| 7 | 参照レンダー | `render` |
-| 8 | PDF 変換 | `pandoc` |
+| 6 | 索引の印の収集 | `bookindexcollect` |
+| 7 | ID 解決 | `idresolve` |
+| 8 | 参照レンダー | `render` |
+| 9 | PDF 変換 | `pandoc` |
 
 ### 進捗・完了メッセージ
 
@@ -304,7 +306,7 @@ python tools/notecom_autopilot.py build/<base>_notecom.yaml --auth-state auth.js
 
 ## ppt_build
 
-`ppt_build` は、全 `ppt_to_*` に共通する前半（`pptpdfexport` → `pptimgexport` → `pptmdexport` → `merge` → `idcollect` → `idresolve` → `render`）を **1 回だけ**実行し、そのあと**オプションで選んだ出力だけ**を作るパイプライン。PDF と GitHub 用 MD の両方が欲しいときに `ppt_to_pdf` と `ppt_to_githubmd` を続けて実行すると前半が 2 回走るが、`ppt_build --pdf --githubmd` なら 1 回で済む。共通ランナーを他の `ppt_to_*` と共有し、進捗・警告まとめ・エラー処理の挙動は同一（プレフィックスは `[ppt_build]`）。
+`ppt_build` は、全 `ppt_to_*` に共通する前半（`pptpdfexport` → `pptimgexport` → `pptmdexport` → `merge` → `idcollect` → `idresolve` → `render`）を **1 回だけ**実行し、そのあと**オプションで選んだ出力だけ**を作るパイプライン。`--pdf` のときは `ppt_to_pdf` と同じく `idcollect` の直後に `bookindexcollect`（巻末索引の印の収集）も走る。PDF と GitHub 用 MD の両方が欲しいときに `ppt_to_pdf` と `ppt_to_githubmd` を続けて実行すると前半が 2 回走るが、`ppt_build --pdf --githubmd` なら 1 回で済む。共通ランナーを他の `ppt_to_*` と共有し、進捗・警告まとめ・エラー処理の挙動は同一（プレフィックスは `[ppt_build]`）。
 
 ```bash
 pptmdmerge ppt_build recipe.yaml --pdf --githubmd
@@ -361,7 +363,7 @@ pptmdmerge ppt_build recipe.yaml                                # 出力指定�
 
 | 項目 | 挙動 |
 | ---- | ---- |
-| `--preprocess` での個別 pptx 処理 | 一般マーカー（`#CSP#` / `#TEMP#` / `#MEMO#` / `#CHAPT#` / `#SECTION#` / `#SUBSECTION#` / `#STAY#` 等）のみ処理する |
+| `--preprocess` での個別 pptx 処理 | 一般マーカー（`#CSP#` / `#TEMP#` / `#MEMO#` / `#CHAPTER#` / `#SECTION#` / `#SUBSECTION#` / `#STAY#` 等）のみ処理する |
 | `#CSL#` | スライド削除・マーカー消去のいずれも行わない。マーカー文字列はそのまま残る |
 | `indexer.deletecsl` | 参照しない（設定されていれば info ログを出す） |
 | `--deletecsl` | 無視する（指定されていれば警告を出す） |

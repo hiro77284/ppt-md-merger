@@ -63,6 +63,10 @@ inlines:
   emph:    { typst: { func: emph },       gfm: { wrap: '*' } }
   # 行末ラベルの右寄せ（旧 \hfill 用途）。Typst=#semrightlabel、HTML=float:right(素の span+CSS)、MD=素通し
   rightlabel: { typst: { func: semrightlabel } }
+  # 巻末索引の印 [語]{.index yomi=よみ key=見出し語}（記録用）。属性を持つので Lua の生成対象に
+  # せず、filters/bookindex.lua が扱う（Typst=#metadata(...)<sem-index> ＋中身、他形式=中身だけ）。
+  # GFM は中身だけ残す。.term などと併用したとき（[語]{.term .index}）は併用クラスの規則が効く。
+  index:   { gfm: { unwrap: true } }
 
 # ── リーフ記法（{{name}} / {{name:arg}}）──────────────────────────────────
 leaves:
@@ -91,6 +95,15 @@ leaves:
     # PDF の固定幅組版向けで、表示幅が可変な Web では不要（日本語見出しなので空白も入れない）。
     # ignorecase: 大文字小文字を区別しない（{{BR}} も同じ扱い。semantic-break.lua と揃える）。
     ignorecase: true
+    gfm:   { drop: true }
+
+  # 巻末索引（docs/design_book_index.md）。{{idx:見出し語}} / {{idx:見出し語:よみ}} は不可視の印、
+  # {{printindex}}（単独行）は索引ページの位置。Typst/HTML は filters/bookindex.lua と pandoc 段
+  # （Python）が扱うので typst/html キーは置かない。GFM では破棄する。
+  idx:
+    arg: text
+    gfm:   { drop: true }
+  printindex:
     gfm:   { drop: true }
 
 # ── escape hatch（raw passthrough）────────────────────────────────────────

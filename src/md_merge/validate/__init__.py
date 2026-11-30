@@ -18,6 +18,8 @@ from md_merge._procedure import (
     PROCEDURE_OPS,
     ProcedureNotationError,
     check_procedure_notation,
+    INSERTPPTX_NUMBERING_KEYS,
+    insertpptx_numbering_errors,
     normalize_recipe,
     recipe_version,
 )
@@ -36,6 +38,7 @@ from md_merge._params import PARAMS_KEY, check_params_errors, param_domain
 from md_merge.merge._copy_keys import copy_key_errors
 from md_merge.merge._recipe import _expand_mdfilename, cli_vars, load_yaml, resolve_input_path
 from md_merge.validate._lint import lint
+from md_merge._bookindex import BOOKINDEX_KEYS, bookindex_errors
 from md_merge._mdrange import RANGE_MAX_KEY, is_open_range
 
 
@@ -45,7 +48,7 @@ _TOP_LEVEL_KEYS = frozenset({
     "version",
     "workdir", "fragment", "source", "output", "procedure",
     "input",  # 廃止（中身は fragment / source へ）。旧キーは normalize_recipe が読み替える
-    "merge", "pandoc", "puremd", "indexer", "vars", "params", "log",
+    "merge", "pandoc", "puremd", "indexer", "bookindex", "vars", "params", "log",
     "pptmerge", "pptmdexport", "separator", "transfer", "notecomexport",
 })
 
@@ -58,7 +61,7 @@ _INPUT_KEYS: frozenset[str] = frozenset()
 _OUTPUT_KEYS = frozenset({
     "outputdir", "force",
     "targetbasefilename",
-    "mdfilename", "idcollectfilename", "idresolvedfilename",
+    "mdfilename", "idcollectfilename", "idresolvedfilename", "bookindexfilename",
     "renderedfilename", "pdffilename", "htmlfilename",
     "revealfilename", "puremdfilename", "githubmdfilename", "notecomyamlfilename", "pptxfilename",
     "checkfilename", "insertsamplefilename",
@@ -130,6 +133,7 @@ _SECTION_SCHEMAS: dict[str, frozenset] = {
     "separator": _SEPARATOR_KEYS,
     "transfer": _TRANSFER_KEYS,
     "notecomexport": _NOTECOMEXPORT_KEYS,
+    "bookindex": BOOKINDEX_KEYS,
 }
 
 # procedure.operation の有効値と、各 operation で使えるキー（内部表現）
@@ -204,6 +208,9 @@ def validate_recipe(recipe: dict) -> list[str]:
         for k in _unknown(set(val.keys()), schema):
             warnings.append(f"未知のキー: {section}.{k!r}")
 
+    # bookindex:（巻末索引）の値
+    warnings.extend(bookindex_errors(recipe))
+
     # indexer.autoid（bool。番号が付くのは pptxnumbering が no 以外のとき）
     indexer = recipe.get("indexer")
     if isinstance(indexer, dict) and "autoid" in indexer:
@@ -218,6 +225,8 @@ def validate_recipe(recipe: dict) -> list[str]:
 
     # procedure アイテム
     procedure = recipe.get("procedure")
+    _indexer = recipe.get("indexer")
+    pptxnumbering = _indexer.get("pptxnumbering") if isinstance(_indexer, dict) else None
     if isinstance(procedure, list):
         for i, item in enumerate(procedure):
             if not isinstance(item, dict):
@@ -238,6 +247,14 @@ def validate_recipe(recipe: dict) -> list[str]:
                     warnings.append(f"procedure[{i}]({op}): {msg}")
             if op == "insertmd":
                 warnings.extend(f"procedure[{i}]({op}): {msg}" for msg in _check_mdfilename_range(item))
+            if op == "insertpptx":
+                warnings.extend(f"procedure[{i}]({op}): {msg}" for msg in insertpptx_numbering_errors(item))
+                numbering_keys = [k for k in INSERTPPTX_NUMBERING_KEYS if k in item]
+                if numbering_keys and pptxnumbering not in ("chapter_section", "chapt_section"):
+                    warnings.append(
+                        f"procedure[{i}]({op}): {', '.join(numbering_keys)} は"
+                        " indexer.pptxnumbering: chapter_section のときだけ有効です（無視されます）"
+                    )
 
     # vars: 値に生 LaTeX（\cmd や {=fmt}）が無いか。{{v:}} は実データ置換専用。
     vars_section = recipe.get("vars")

@@ -7,6 +7,8 @@
 - ``source.cropimagedirs``: crop が RANGE 付き画像を探すディレクトリ。
 - ``source.cropsrc``: 画像・MD・図版 YAML を取り出す元の pptx（と PDF）。
   pptimgexport / pptmdexport / pptyamlexport / pptpdfexport が使う。
+- ``source.croppdfdir``: ``source.cropsrc[].pdf`` 省略時にスライド PDF を置くディレクトリ
+  （``<croppdfdir>/<pptx の stem>_slides.pdf``）。省略時は ``output.outputdir/<stem>_slides.pdf``。
 
 旧キーの扱い（recipe version によらない）:
 
@@ -30,7 +32,7 @@ SOURCE = "source"
 LEGACY_INPUT = "input"
 
 FRAGMENT_KEYS = frozenset({"dirs"})
-SOURCE_KEYS = frozenset({"cropimagedirs", "cropsrc"})
+SOURCE_KEYS = frozenset({"cropimagedirs", "cropsrc", "croppdfdir"})
 
 # 非推奨の旧キー → (新しいセクション, 新しいキー)
 DEPRECATED_INPUT_KEYS: dict[str, tuple[str, str]] = {
@@ -63,6 +65,9 @@ def source_key_errors(recipe: object) -> list[str]:
         sec = recipe.get(name)
         if sec is not None and not isinstance(sec, dict):
             errors.append(f"{name} はマッピングで指定してください")
+    src = recipe.get(SOURCE)
+    if isinstance(src, dict) and src.get("croppdfdir") is not None and not isinstance(src.get("croppdfdir"), str):
+        errors.append("source.croppdfdir はディレクトリのパス（文字列）で指定してください")
     legacy = recipe.get(LEGACY_INPUT)
     if legacy is None:
         return errors

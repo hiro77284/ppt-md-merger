@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 
-from md_merge._procedure import PROCEDURE_OPS, normalize_recipe
+from md_merge._procedure import PROCEDURE_OPS, insertpptx_numbering_errors, normalize_recipe
 from md_merge.merge._recipe import load_yaml as _load_recipe_yaml
 
 
@@ -196,7 +196,8 @@ def validate_config(config: dict[str, Any]) -> None:
         if pptxnumbering is False:
             indexer["pptxnumbering"] = "no"
             pptxnumbering = "no"
-        _VALID_NUMBERING = ("no", "chapt_section", "idresolve")
+        # chapter_section が標準記法。chapt_section は従来の省略記法として同じ意味で受け付ける。
+        _VALID_NUMBERING = ("no", "chapter_section", "chapt_section", "idresolve")
         if pptxnumbering is not None and pptxnumbering not in _VALID_NUMBERING:
             raise ConfigError(
                 f"indexer.pptxnumbering は {' / '.join(_VALID_NUMBERING)} です: {pptxnumbering!r}"
@@ -217,3 +218,9 @@ def validate_config(config: dict[str, Any]) -> None:
             raise ConfigError(
                 "operation が insertpptx のときは pptxfilename に入力 pptx を指定してください。"
             )
+        if operation == "insertpptx":
+            errors = insertpptx_numbering_errors(item)
+            if errors:
+                raise ConfigError(
+                    f"insertpptx {item.get('pptxfilename')}: " + " / ".join(errors)
+                )

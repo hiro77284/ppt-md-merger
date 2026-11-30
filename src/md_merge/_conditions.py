@@ -48,7 +48,7 @@ REMOVED_WHEN_KEYS: dict[str, str] = {
 
 # when.command / not_command に書けるサブコマンド名。__main__.py のサブコマンドと同期させる。
 KNOWN_COMMANDS: frozenset[str] = frozenset({
-    "merge", "idcollect", "checkgen", "checkverify", "idresolve", "pandoc", "render",
+    "merge", "idcollect", "bookindexcollect", "checkgen", "checkverify", "idresolve", "pandoc", "render",
     "pptmerge", "crop", "crop_to_pdf", "pptimgexport", "pptmdexport", "pptyamlexport",
     "puremd", "githubmd", "ppt_to_pdf", "ppt_to_transfer", "ppt_to_puremd", "ppt_to_githubmd",
     "transfer", "notecomexport", "ppt_to_notecom", "validate", "pptpdfexport", "pptdeletecsl",

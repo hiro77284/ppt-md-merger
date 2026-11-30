@@ -277,6 +277,10 @@ def _transform_inline_spans(content: str, sem: Semantics) -> str:
     def repl(m: "re.Match[str]") -> str:
         text, attr = m.group(1), m.group(2)
         cls = _span_class(attr)
+        if cls == "index":
+            # 索引の印は併用クラス（[語]{.index .term}）の規則を使う（無ければ中身だけ残す）
+            rest = [tok[1:] for tok in attr.split() if tok.startswith(".") and tok != ".index"]
+            cls = rest[0] if rest else None
         rule = sem.inline(cls) if cls else None
         if rule:
             g = rule.get("gfm") or {}

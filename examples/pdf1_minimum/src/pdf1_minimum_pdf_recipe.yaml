@@ -50,7 +50,7 @@ output:
 
 indexer:
   # 章節番号付与方式の設定
-  pptxnumbering: "no"       # "no" 章節番号付番は行わない。"idresolve" は {{#id:...}} マーカーを抽出して番号付与する。"chapt_section" は★★★★。
+  pptxnumbering: "no"       # "no" 章節番号付番は行わない。"idresolve" は {{#id:...}} マーカーを抽出して番号付与する。"chapter_section" は★★★★。
 
 
 # MDファイルを結合する merge サブコマンドのオプション。

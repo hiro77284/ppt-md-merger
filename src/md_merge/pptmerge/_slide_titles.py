@@ -70,7 +70,7 @@ def _apply_index_counter(current: int, value: Any) -> int:
 
 
 _INDEXER_DEFAULTS: dict[str, Any] = {
-    "chapter_marker": "#CHAPT#",
+    "chapter_marker": "#CHAPTER#",
     "section_marker": "#SECTION#",
     "subsection_marker": "#SUBSECTION#",
     "stay_marker": "#STAY#",
@@ -79,6 +79,23 @@ _INDEXER_DEFAULTS: dict[str, Any] = {
     "deletecsl": False,
     "deletecsp": False,
 }
+
+
+# 章マーカーの標準記法と省略記法。chapter_marker がどちらか（既定値含む）なら両方を章マーカー
+# として扱う。"#CHAPT#" は "#CHAPTER#" の部分文字列ではないため二重検出は起きない。
+CHAPTER_MARKER_SPELLINGS = ("#CHAPTER#", "#CHAPT#")
+
+
+def chapter_markers(config: dict[str, Any] | None) -> tuple[str, ...]:
+    """chapt_section で章マーカーとして扱う文字列（空文字は含めない）を返す。
+
+    ``indexer.chapter_marker`` が ``#CHAPTER#`` / ``#CHAPT#``（未指定・既定値を含む）の
+    ときは両方を、独自の文字列のときはその文字列だけを返す。
+    """
+    marker = str(_get_indexer_value(config, "chapter_marker"))
+    if marker in CHAPTER_MARKER_SPELLINGS:
+        return CHAPTER_MARKER_SPELLINGS
+    return (marker,) if marker else ()
 
 
 def _get_indexer_value(config: dict[str, Any] | None, key: str) -> Any:
@@ -197,7 +214,7 @@ def compute_chapt_section_titles(
     subsection_count = 0
     result: list[tuple[int, str]] = []
 
-    chapter_marker = str(_get_indexer_value(config, "chapter_marker"))
+    chapter_marker_list = chapter_markers(config)
     section_marker = str(_get_indexer_value(config, "section_marker"))
     subsection_marker = str(_get_indexer_value(config, "subsection_marker"))
     stay_marker = str(_get_indexer_value(config, "stay_marker"))
@@ -211,30 +228,51 @@ def compute_chapt_section_titles(
     for operation in operations:
         if operation.action == "insertslide":
             slide_body = slide_texts[operation.composedslidenum - 1]
-            has_nonumbering = NONUMBERING_MARKER in slide_body
-            has_chapt = bool(chapter_marker) and chapter_marker in slide_body
+            # insertpptx 項目の chapter / section / subsection / nonumbering / stay
+            item_keys = operation.numbering or {}
+            has_nonumbering = NONUMBERING_MARKER in slide_body or item_keys.get("nonumbering") is True
+            has_chapt = any(m in slide_body for m in chapter_marker_list)
             has_sect = bool(section_marker) and section_marker in slide_body
             has_subsect = bool(subsection_marker) and subsection_marker in slide_body
-            has_stay = bool(stay_marker) and stay_marker in slide_body
+            has_stay = (bool(stay_marker) and stay_marker in slide_body) or item_keys.get("stay") is True
             counting = not chapsectfreeze_flag and not has_stay
 
-            if has_chapt and counting:
-                chapt_or_section_flag = "chapter"
-                chapter_count = _apply_index_counter(chapter_count, "+")
-                section_count = 0
-                subsection_count = 0
-            if has_sect and counting:
-                chapt_or_section_flag = "section"
-                section_count = _apply_index_counter(section_count, "1")
-                subsection_count = 0
-            if has_subsect and not has_chapt and not has_sect and counting:
-                chapt_or_section_flag = "subsection"
-                subsection_count = _apply_index_counter(subsection_count, "+")
+            item_levels = [k for k in ("chapter", "section", "subsection") if k in item_keys]
+            if item_levels:
+                # 項目のキーはスライド上の #CHAPTER# / #SECTION# / #SUBSECTION# より優先する。
+                # 階層（タイトル書式）は書いたうちの最上位、カウンタは各キーの値に従う。
+                has_chapt = item_levels[0] == "chapter"
+                has_sect = item_levels[0] == "section"
+                has_subsect = item_levels[0] == "subsection"
+                if counting:
+                    chapt_or_section_flag = item_levels[0]
+                    if "chapter" in item_keys:
+                        chapter_count = _apply_index_counter(chapter_count, item_keys["chapter"])
+                        section_count = 0
+                        subsection_count = 0
+                    if "section" in item_keys:
+                        section_count = _apply_index_counter(section_count, item_keys["section"])
+                        subsection_count = 0
+                    if "subsection" in item_keys:
+                        subsection_count = _apply_index_counter(subsection_count, item_keys["subsection"])
+            else:
+                if has_chapt and counting:
+                    chapt_or_section_flag = "chapter"
+                    chapter_count = _apply_index_counter(chapter_count, "+")
+                    section_count = 0
+                    subsection_count = 0
+                if has_sect and counting:
+                    chapt_or_section_flag = "section"
+                    section_count = _apply_index_counter(section_count, "1")
+                    subsection_count = 0
+                if has_subsect and not has_chapt and not has_sect and counting:
+                    chapt_or_section_flag = "subsection"
+                    subsection_count = _apply_index_counter(subsection_count, "+")
 
-            if not has_chapt and not has_sect and not has_subsect and counting:
-                chapt_or_section_flag = "section"
-                section_count = _apply_index_counter(section_count, "+")
-                subsection_count = 0
+                if not has_chapt and not has_sect and not has_subsect and counting:
+                    chapt_or_section_flag = "section"
+                    section_count = _apply_index_counter(section_count, "+")
+                    subsection_count = 0
 
             title_disp = operation.slidetitle if operation.slidetitle else "(タイトルなし)"
             if has_chapt or chapt_or_section_flag == "chapter":
@@ -333,6 +371,7 @@ def postprocess_after_merge(
 
 
 _CHAPT_SECTION_STAY_MARKERS = (
+    re.compile(r"#CHAPTER#\s?.*"),
     re.compile(r"#CHAPT#\s?.*"),
     re.compile(r"#SECTION#\s?.*"),
     re.compile(r"#SUBSECTION#\s?.*"),
@@ -343,7 +382,7 @@ _CHAPT_SECTION_STAY_MARKERS = (
 def _strip_chapter_section_stay_markers_from_text_frame(tf: Any) -> None:
     for paragraph in tf.paragraphs:
         full = paragraph.text
-        if not any(m in full for m in ("#CHAPT#", "#SECTION#", "#SUBSECTION#", "#STAY#")):
+        if not any(m in full for m in ("#CHAPTER#", "#CHAPT#", "#SECTION#", "#SUBSECTION#", "#STAY#")):
             continue
         new_full = full
         for pat in _CHAPT_SECTION_STAY_MARKERS:
@@ -359,6 +398,45 @@ def _strip_chapter_section_stay_markers_from_shape(shape: Any) -> None:
         return
     if getattr(shape, "has_text_frame", False) and shape.text_frame is not None:
         _strip_chapter_section_stay_markers_from_text_frame(shape.text_frame)
+
+
+# 判定専用マーカー（#NOREPLACE# / #NONUMBERING#）。判定はシェイプテキストを読み終えた
+# 後（タイトル書き換え・置換スキップの判定後）に行い、ここではマーカー文字列と直後の
+# 空白 1 文字だけを消す（#CHAPTER# 等と違い行の残りは消さない）。
+_FLAG_MARKER_RE = re.compile(
+    "(?:" + re.escape(NOREPLACE_MARKER) + "|" + re.escape(NONUMBERING_MARKER) + r")[ \t\u3000]?"
+)
+
+
+def _strip_flag_markers_from_text_frame(tf: Any) -> None:
+    for paragraph in tf.paragraphs:
+        full = paragraph.text
+        if NOREPLACE_MARKER not in full and NONUMBERING_MARKER not in full:
+            continue
+        # まずラン単位で消す（書式を保つ）。ランをまたいでマーカーが残る場合のみ
+        # 段落テキストごと置き換える（#CHAPTER# 等の除去と同じ扱い）。
+        for run in paragraph.runs:
+            if NOREPLACE_MARKER in run.text or NONUMBERING_MARKER in run.text:
+                run.text = _FLAG_MARKER_RE.sub("", run.text)
+        rest = paragraph.text
+        if NOREPLACE_MARKER in rest or NONUMBERING_MARKER in rest:
+            paragraph.text = _FLAG_MARKER_RE.sub("", rest)
+
+
+def _strip_flag_markers_from_shape(shape: Any) -> None:
+    """``#NOREPLACE#`` / ``#NONUMBERING#`` をシェイプ（グループ・表セル含む）から除去する。"""
+    if getattr(shape, "shape_type", None) == MSO_SHAPE_TYPE.GROUP:
+        for child in shape.shapes:
+            _strip_flag_markers_from_shape(child)
+        return
+    if getattr(shape, "has_table", False) and shape.table is not None:
+        for row in shape.table.rows:
+            for cell in row.cells:
+                if cell.text_frame is not None:
+                    _strip_flag_markers_from_text_frame(cell.text_frame)
+        return
+    if getattr(shape, "has_text_frame", False) and shape.text_frame is not None:
+        _strip_flag_markers_from_text_frame(shape.text_frame)
 
 
 def replace_markers(run: Any, csl_mode: str, deletecsp: bool) -> tuple[bool, bool]:
@@ -487,7 +565,8 @@ def _delete_csl_slides(pptx_path: Path, prs: Any) -> list[int]:
 
 def modify_slide_shapes(pptx_path: Path, prs: Any, csl_mode: str, deletecsp: bool) -> tuple[bool, list[int]]:
     """マーカー処理を行い ``(win32com で保存したか, 削除した CSL スライド番号)`` を返す。"""
-    # python-pptx pass: strip chapter/section/stay markers and do text cleanup.
+    # python-pptx pass: strip chapter/section/stay markers and do text cleanup,
+    # then strip the flag markers (#NOREPLACE# / #NONUMBERING#).
     # Do NOT rely on python-pptx to decide whether win32com needs to run —
     # run-splitting and cross-paragraph text mean python-pptx may miss markers.
     has_temp_memo = False
@@ -549,6 +628,11 @@ def modify_slide_shapes(pptx_path: Path, prs: Any, csl_mode: str, deletecsp: boo
                     tobreak, _ = replace_markers(run, csl_mode, deletecsp)
                     if tobreak:
                         break
+
+        # 判定専用マーカーはこのスライドの判定（has_noreplace・付番・idresolve の
+        # スキップ判定）がすべて済んだ後に消す。#NOREPLACE# スライドでも消す。
+        for shape in slide.shapes:
+            _strip_flag_markers_from_shape(shape)
 
     # CSL スライド削除処理は python-pptx パスの最後に行う（保存前）。付番はこれより
     # 前に済んでいるため、削除されたスライドの分だけ章・節番号は飛ぶ。
@@ -634,6 +718,10 @@ def _load_resolved_map(resolved_path: Path) -> dict[str, list[dict]]:
         fid = entry.get("full_id", "")
         if fid:
             result.setdefault(fid, []).append(entry)
+        # {{alias:名前}} の別名は "@名前" でも引ける（{{enclosenum:@名前}} 等）
+        alias = entry.get("alias")
+        if alias:
+            result.setdefault(f"@{alias}", []).append(entry)
     return result
 
 

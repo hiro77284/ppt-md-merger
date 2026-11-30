@@ -5,11 +5,13 @@ from pathlib import Path
 
 import yaml
 
+from md_merge._idref import REF_RE, lookup_ref
+
 
 _DEFAULT_DELIMITER = "."
 _DEFAULT_SEPARATOR = ") "
 
-_REF_RE = re.compile(r'\{\{(num|title|label|rawtitle):([^:}]+:[^:}]+:[^}]+)\}\}')
+_REF_RE = REF_RE
 
 
 def get_indexer(recipe: dict) -> tuple[str, str]:
@@ -63,7 +65,7 @@ def resolve_entries(entries: list[dict], delimiter: str, separator: str) -> list
         elif id_type == "subsection":
             ssnum = _next_counter(ssnum, op_val)
             number = f"{cnum}{delimiter}{snum}{delimiter}{ssnum}"
-        elif id_type == "figure":
+        elif id_type == "image":
             fnum += 1
             number = str(fnum)
         else:
@@ -101,7 +103,7 @@ def expand_title_label_refs(entries: list[dict], separator: str) -> None:
 def _expand_ref_in_str(text: str, resolved_map: dict[str, dict]) -> str:
     def replace(m: re.Match) -> str:
         ref_type, full_id = m.group(1), m.group(2)
-        entry = resolved_map.get(full_id)
+        entry = lookup_ref(resolved_map, full_id)
         if entry is None:
             logging.warning(
                 "idresolve: 参照 {{%s:%s}} が見つかりません — そのまま残します",

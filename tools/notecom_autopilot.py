@@ -3,6 +3,8 @@
 
 `pptmdmerge notecomexport` / `ppt_to_notecom` が生成した note 用 YAML（`{base}_notecom.yaml`）を
 読み、note.com の新規記事エディタへカバー画像・タイトル・本文ブロックを順に入力する。
+`--edit` で既存記事を指定すると、その記事のエディタを開いてタイトルを差し替え、本文を
+全部消してから入力し直す（差分更新はしない）。
 入力完了後は Playwright Inspector で一時停止するので、目視確認のうえ再開すると
 「公開に進む」を押してハッシュタグを埋め、公開直前の画面で待機する。
 **最終的な公開ボタンは押さない**（人間が押す）。
@@ -17,6 +19,7 @@
     python tools/notecom_autopilot.py build/article_notecom.yaml --close-wait 300   # 公開画面で 5 分待つ
     python tools/notecom_autopilot.py build/article_notecom.yaml --record-video videos  # 操作を録画（webm）
     python tools/notecom_autopilot.py build/article_notecom.yaml --record-video videos --viewport 1024x768  # 小さめの画面で録画
+    python tools/notecom_autopilot.py build/article_notecom.yaml --edit https://note.com/USER/n/n1234abcd5678  # 既存記事を更新
 
 auth.json は Playwright の storage_state（note.com にログイン済みの Cookie 等）。
 一度だけ `python -m playwright codegen --save-storage=auth.json https://note.com/login`
@@ -43,6 +46,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
 import time
 from datetime import datetime
@@ -66,6 +70,8 @@ NOTE_COVER_IMAGE_WIDTH = 1280
 NOTE_COVER_IMAGE_HEIGHT = 670
 
 NOTE_NEW_URL = "https://note.com/notes/new"
+# 既存記事のエディタ（{key} は記事キー n1234abcd5678 の形）
+NOTE_EDIT_URL = "https://editor.note.com/notes/{key}/edit/"
 
 # ブラウザのビューポート（ページ描画領域）の既定値。--viewport で上書きできる。
 # --record-video の録画もこのサイズで行う
@@ -80,6 +86,11 @@ TIMEOUT_URL_BOX_MS = 3000           # リンク設定の URL 入力欄の出現�
 TIMEOUT_APPLY_BUTTON_MS = 1500      # リンク設定の「適用」ボタン出現待ち（出なければ Enter で確定）
 TIMEOUT_IMAGE_LINK_BUTTON_MS = 3000 # 画像ツールバーの「リンク」ボタン出現待ち
 TIMEOUT_POPOVER_CLOSE_MS = 1000     # 起動直後の案内ポップオーバーを閉じるクリック
+TIMEOUT_EDITOR_READY_MS = 30000     # --edit 時に既存記事のエディタ（タイトル欄・本文）が表示されるまでの待ち
+
+# --edit 時に本文の全削除（Ctrl+A → Delete）を試す最大回数。
+# コードブロック内などでは 1 回の Ctrl+A でブロック内しか選択されないことがあるため繰り返す
+CLEAR_BODY_MAX_ATTEMPTS = 5
 
 # 公開直前の画面でブラウザを閉じるまでの待ち時間（秒）。--close-wait で上書きできる
 CLOSE_WAIT_SEC = 60
@@ -121,6 +132,39 @@ def _fill_url_and_apply(page, url: str) -> None:
 
 
 # ── ユーティリティ ───────────────────────────────────────────────────────────
+
+_NOTE_KEY_RE = re.compile(r"n[0-9a-z]{6,}")
+
+
+def parse_note_key(text: str) -> str:
+    """--edit の値（記事 URL・エディタ URL・記事キー）から記事キー（n1234abcd5678）を取り出す。
+
+    受け付ける形:
+        n1234abcd5678
+        https://note.com/USER/n/n1234abcd5678          （記事ページ。独自ドメインの /n/KEY も可）
+        https://editor.note.com/notes/n1234abcd5678/edit/
+        https://note.com/notes/n1234abcd5678/edit
+    取り出せないときは ValueError。
+    """
+    s = text.strip()
+    if _NOTE_KEY_RE.fullmatch(s):
+        return s
+    path = re.sub(r"^[a-z]+://[^/]+", "", s, flags=re.IGNORECASE)
+    path = re.split(r"[?#]", path, maxsplit=1)[0]
+    parts = [x for x in path.split("/") if x]
+    # ユーザー名が n で始まる場合（/nakamura/n/KEY）に取り違えないよう、/n/ と /notes/ の直後だけを見る
+    for i in range(len(parts) - 1):
+        if parts[i] in ("n", "notes") and _NOTE_KEY_RE.fullmatch(parts[i + 1]):
+            return parts[i + 1]
+    raise ValueError(
+        f"記事 URL か記事キー（n で始まる英数字）を指定してください: {text}\n"
+        "  例: https://note.com/USER/n/n1234abcd5678  /  n1234abcd5678"
+    )
+
+
+def note_edit_url(key: str) -> str:
+    return NOTE_EDIT_URL.format(key=key)
+
 
 def load_note_yaml(path: Path) -> dict:
     return yaml.safe_load(path.read_text(encoding="utf-8-sig"))
@@ -357,12 +401,88 @@ def input_toc(page) -> None:
     page.locator("#toc-setting").click()
 
 
+def _body_is_empty(page) -> bool:
+    """本文（.ProseMirror）に文字も画像・区切り線・埋め込み等も残っていなければ True。"""
+    return bool(page.evaluate(
+        """() => {
+            const e = document.querySelector('.ProseMirror');
+            if (!e) return false;
+            if (e.innerText.trim() !== '') return false;
+            return !e.querySelector('figure, img, hr, table, iframe, pre');
+        }"""
+    ))
+
+
+def _focus_body_start(page) -> None:
+    """本文の先頭にカーソルを置く（フォーカスが本文内に入ったことまで確かめる）。"""
+    editor = page.locator(".ProseMirror").first
+    first = page.locator(".ProseMirror > *").first
+    (first if first.count() > 0 else editor).click()
+    page.wait_for_timeout(200)
+    in_body = page.evaluate(
+        "() => { const e = document.querySelector('.ProseMirror');"
+        " return !!e && e.contains(document.activeElement); }"
+    )
+    if not in_body:
+        editor.focus()
+        page.wait_for_timeout(200)
+    page.keyboard.press("Control+Home")
+    page.wait_for_timeout(200)
+
+
+def clear_body(page) -> None:
+    """既存記事の本文を全部消す（Ctrl+A → Delete を空になるまで繰り返す）。消し切れなければ RuntimeError。
+
+    終了時はカーソルを本文の先頭に置く。空の本文で Backspace を押すと note はタイトル欄へ
+    フォーカスを移すので、Backspace は使わない（タイトルの続きに入力されてしまう）。
+    """
+    editor = page.locator(".ProseMirror").first
+    for attempt in range(1, CLEAR_BODY_MAX_ATTEMPTS + 1):
+        if _body_is_empty(page):
+            break
+        editor.focus()
+        page.keyboard.press("Control+End")
+        page.keyboard.press("Control+a")
+        page.wait_for_timeout(300)
+        page.keyboard.press("Delete")
+        page.wait_for_timeout(500)
+    if not _body_is_empty(page):
+        raise RuntimeError(
+            f"既存の本文を {CLEAR_BODY_MAX_ATTEMPTS} 回試しても消し切れませんでした。"
+            "公開済みの記事は「更新する」を押すまで変わりません。エディタで状態を確認してください。"
+        )
+    print("既存の本文を削除しました。")
+    _focus_body_start(page)
+    first_tag = page.evaluate(
+        "() => { const c = document.querySelector('.ProseMirror > *'); return c ? c.tagName : ''; }"
+    )
+    if first_tag and first_tag != "P":
+        print(f"WARN: 削除後の先頭ブロックが段落ではありません（{first_tag}）。最初のブロックの書式を確認してください。",
+              file=sys.stderr)
+
+
+def wait_editor_ready(page) -> None:
+    """既存記事のエディタでタイトル欄と本文が表示されるまで待つ。"""
+    page.locator('textarea[placeholder="記事タイトル"]').wait_for(state="visible", timeout=TIMEOUT_EDITOR_READY_MS)
+    page.locator(".ProseMirror").first.wait_for(state="visible", timeout=TIMEOUT_EDITOR_READY_MS)
+
+
+def has_cover_image(page) -> bool:
+    return page.get_by_role("img", name="eyecatch").count() > 0
+
+
 # ── ブロック列の投入 ─────────────────────────────────────────────────────────
 
-def apply_meta(page, meta: dict, asset_root: Path, image_dir: Path | None = None) -> None:
+def apply_meta(page, meta: dict, asset_root: Path, image_dir: Path | None = None, edit: bool = False) -> None:
     if meta.get("cover"):
-        input_cover_image(page, meta["cover"], asset_root, image_dir)
+        if edit and has_cover_image(page):
+            # 既存カバーの差し替え UI は未対応。残したままにする
+            print("既存のカバー画像を残します（差し替える場合はエディタで手動で変更してください）。")
+        else:
+            input_cover_image(page, meta["cover"], asset_root, image_dir)
     input_title(page, meta.get("title") or "無題")
+    if edit:
+        clear_body(page)
 
 
 def apply_note_blocks(page, blocks: list[dict], asset_root: Path, image_dir: Path | None = None) -> None:
@@ -459,7 +579,9 @@ def run_note_automation(
     close_wait_sec: float = CLOSE_WAIT_SEC,
     record_video_dir: Path | None = None,
     viewport: dict | None = None,
+    edit_key: str | None = None,
 ) -> None:
+    """edit_key（記事キー）を渡すと既存記事を更新する。省略時は新規記事。"""
     if not note_yaml.is_file():
         raise FileNotFoundError(f"YAML が見つかりません: {note_yaml}")
     if not auth_state.is_file():
@@ -473,6 +595,8 @@ def run_note_automation(
     asset_root = note_yaml.parent.resolve()
     resolved_image_dir = image_dir.resolve() if image_dir is not None else None
     print(f"note_yaml : {note_yaml}\nblocks    : {len(blocks)}\nimage_dir : {resolved_image_dir}\nhashtags  : {tags}")
+    if edit_key:
+        print(f"edit      : {edit_key}（既存記事の本文を全部消して入力し直します）")
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=False)
@@ -486,12 +610,16 @@ def run_note_automation(
         page = context.new_page()
         try:
             page.set_default_timeout(TIMEOUT_DEFAULT_MS)
-            page.goto(NOTE_NEW_URL)
+            if edit_key:
+                page.goto(note_edit_url(edit_key))
+                wait_editor_ready(page)
+            else:
+                page.goto(NOTE_NEW_URL)
             page.wait_for_timeout(2000)
             close_popovers(page)
 
             print("apply_meta 開始")
-            apply_meta(page, meta, asset_root, resolved_image_dir)
+            apply_meta(page, meta, asset_root, resolved_image_dir, edit=edit_key is not None)
             print("apply_note_blocks 開始")
             apply_note_blocks(page, blocks, asset_root, resolved_image_dir)
             input_toc(page)
@@ -502,11 +630,16 @@ def run_note_automation(
                 page.pause()
 
             page.wait_for_timeout(500)
-            page.get_by_role("button", name="公開に進む").click()
+            if edit_key:
+                # 公開済み記事では文言が変わる可能性があるため「公開に進む」「更新に進む」のどちらも受ける
+                page.get_by_role("button", name=re.compile(r"^(公開|更新)に進む$")).first.click()
+            else:
+                page.get_by_role("button", name="公開に進む").click()
             if tags:
                 page.get_by_role("combobox", name="ハッシュタグを追加する").fill(",".join(tags))
 
-            print(f"投稿準備が完了しました。公開ボタンは手動で押してください（{close_wait_sec:g} 秒後にブラウザを閉じます）。")
+            final = "更新（公開）" if edit_key else "公開"
+            print(f"投稿準備が完了しました。{final}ボタンは手動で押してください（{close_wait_sec:g} 秒後にブラウザを閉じます）。")
             page.wait_for_timeout(close_wait_sec * 1000)
         finally:
             # 動画は context を閉じた時点で書き出される。途中で失敗してもそこまでの録画を残す
@@ -541,6 +674,9 @@ def build_arg_parser() -> argparse.ArgumentParser:
                    help=f"公開直前の画面でブラウザを閉じるまでの秒数（既定: {CLOSE_WAIT_SEC}）")
     p.add_argument("--viewport", type=_parse_viewport, default=None, metavar="WxH",
                    help=f"ページ描画領域のサイズ（例: 1024x768）。録画サイズも同じになる（既定: {VIEWPORT['width']}x{VIEWPORT['height']}）")
+    p.add_argument("--edit", type=str, default=None, metavar="URL|KEY",
+                   help="既存記事を更新する。記事 URL（https://note.com/USER/n/KEY）、エディタ URL、記事キー（n で始まる英数字）のいずれか。"
+                        "タイトルを差し替え、本文を全部消してから入力し直す。既存のカバー画像は残す")
     p.add_argument("--record-video", type=Path, default=None, metavar="DIR",
                    help="自動操作を録画して DIR に {YAML名}_{日時}.webm で保存する。録画範囲はページの描画領域（ビューポート）のみ")
     return p
@@ -555,13 +691,20 @@ def main() -> int:
     if args.close_wait < 0:
         print("--close-wait には 0 以上の秒数を指定してください", file=sys.stderr)
         return 2
+    edit_key = None
+    if args.edit is not None:
+        try:
+            edit_key = parse_note_key(args.edit)
+        except ValueError as e:
+            print(e, file=sys.stderr)
+            return 2
     tags = None
     if args.hashtags is not None:
         tags = [t.strip() for t in args.hashtags.split(",") if t.strip()]
         tags = [t if t.startswith("#") else f"#{t}" for t in tags]
     try:
         run_note_automation(args.note_yaml.resolve(), auth.resolve(), args.imagedir, tags, args.no_pause, args.close_wait,
-                            args.record_video.resolve() if args.record_video else None, args.viewport)
+                            args.record_video.resolve() if args.record_video else None, args.viewport, edit_key)
     except FileNotFoundError as e:
         print(e, file=sys.stderr)
         return 3

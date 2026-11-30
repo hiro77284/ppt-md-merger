@@ -2,7 +2,7 @@
 
 When --preprocess is given, each ``source.cropsrc.pptx`` is run through a single-file
 pptmerge (procedure ignored; one ``insertpptx`` with ``slides: all``) applying
-**一般マーカー処理のみ**（``#CSP#`` / ``#TEMP#`` / ``#MEMO#`` / ``#CHAPT#`` 等、
+**一般マーカー処理のみ**（``#CSP#`` / ``#TEMP#`` / ``#MEMO#`` / ``#CHAPTER#`` 等、
 ``--deletecsp`` を含む）, producing ``<stem>_preprocessed.pptx`` in
 ``output.outputdir``. The pptx-consuming steps (pptpdfexport / pptimgexport /
 pptmdexport) then *read* the preprocessed copy instead of the original, while output

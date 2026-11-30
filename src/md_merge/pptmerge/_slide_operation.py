@@ -21,6 +21,9 @@ class SlideOperation:
     slidetitle: str
     composedslidenum: int
     slidetext: str = ""  # full concatenated shape text (for placeholder/NOREPLACE detection)
+    # insertpptx 項目に書いた chapter / section / subsection / nonumbering / stay（書いたキーだけ）。
+    # chapter_section の採番で、スライド上のマーカーと同じ扱いで各スライドに適用する。
+    numbering: dict[str, Any] | None = None
 
 
 def _iter_shape_text_fragments(shape: Any) -> Iterator[str]:

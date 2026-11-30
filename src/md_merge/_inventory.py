@@ -7,6 +7,7 @@ import yaml
 
 from md_merge._idmarker import ID_MARKER_RE as _ID_RE
 from md_merge._idmarker import find_malformed_id_markers
+from md_merge._idref import ALIAS_MARK_RE, alias_name_error
 
 _SOURCE_COMMENT_RE = re.compile(r'^<!-- source: (.+) -->$')
 # md_merge directive comment inserted before auto chapter/section/subsection markers,
@@ -93,8 +94,9 @@ def extract_entries(
         next_line = lines[i + 1] if i + 1 < len(lines) else ""
         heading_text, heading_level = _extract_heading(next_line)
         nonum = bool(_NONUM_RE.search(line))
+        alias = _line_alias(line, line_no, current_source, len(matches))
 
-        for m in matches:
+        for idx, m in enumerate(matches):
             id_type, part_id, local_id = m.group(1), m.group(2), m.group(3)
 
             if id_type not in _KNOWN_TYPES:
@@ -148,12 +150,87 @@ def extract_entries(
                 entry["numbering_op"] = pending_numbering_op[1]
             if nonum:
                 entry["nonum"] = True
+            if alias is not None and idx == 0:
+                entry["alias"] = alias
             entries.append(entry)
 
         pending_numbering_op = None
         pending_rawtitle = None
 
+    warn_duplicate_full_ids(entries)
+    warn_duplicate_aliases(entries)
     return entries
+
+
+def _line_alias(line: str, line_no: int, source: str, n_ids: int) -> str | None:
+    """#id 行の {{alias:名前}} を返す（無い・不正なら None）。"""
+    names = ALIAS_MARK_RE.findall(line)
+    if not names:
+        return None
+    if len(names) > 1:
+        logging.warning(
+            "Multiple {{alias:}} at line %d (%s) — only the first (%s) is used",
+            line_no, source, names[0],
+        )
+    name = names[0].strip()
+    reason = alias_name_error(name)
+    if reason is not None:
+        logging.warning(
+            "Invalid {{alias:%s}} at line %d (%s): %s — ignored", name, line_no, source, reason,
+        )
+        return None
+    if n_ids > 1:
+        logging.warning(
+            "{{alias:%s}} at line %d (%s) is on a line with %d {{#id:}} markers"
+            " — attached to the first one only",
+            name, line_no, source, n_ids,
+        )
+    return name
+
+
+def warn_duplicate_aliases(entries: list[dict]) -> None:
+    """同じ別名が複数の ID に付いていたら警告する（参照は後のものに結び付く）。"""
+    by_alias: dict[str, list[dict]] = {}
+    for e in entries:
+        if e.get("alias"):
+            by_alias.setdefault(e["alias"], []).append(e)
+    for name, es in by_alias.items():
+        if len(es) > 1:
+            places = ", ".join(
+                f"{e['full_id']} line {e['location']['line']} ({e['source']['md']})" for e in es
+            )
+            logging.warning(
+                "Duplicate alias {{alias:%s}} appears %d times: %s"
+                " — references {{...:@%s}} use only the last one",
+                name, len(es), places, name,
+            )
+
+
+def find_duplicate_full_ids(entries: list[dict]) -> dict[str, list[dict]]:
+    """同じ full_id を持つエントリを full_id ごとにまとめて返す（2 件以上のものだけ、出現順）。"""
+    by_id: dict[str, list[dict]] = {}
+    for e in entries:
+        fid = e.get("full_id")
+        if fid:
+            by_id.setdefault(fid, []).append(e)
+    return {fid: es for fid, es in by_id.items() if len(es) > 1}
+
+
+def warn_duplicate_full_ids(entries: list[dict]) -> None:
+    """FULL_ID の重複を警告する。
+
+    重複していると採番は 2 回進むが、render と参照（{{num:}} 等）は 1 件にしか
+    結び付かない（後に出たほうが勝つ）ため、番号や参照が黙ってずれる。
+    """
+    for fid, es in find_duplicate_full_ids(entries).items():
+        places = ", ".join(
+            f"line {e['location']['line']} ({e['source']['md']})" for e in es
+        )
+        logging.warning(
+            "Duplicate ID {{#id:%s}} appears %d times: %s"
+            " — numbering advances for each, but render/references use only the last one",
+            fid, len(es), places,
+        )
 
 
 def write_inventory(

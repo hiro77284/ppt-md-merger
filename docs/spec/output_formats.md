@@ -764,10 +764,18 @@ note エディタはキーボード入力で本文を受け取るため、Markdo
 pip install "pptmdmerge[notecom]"            # playwright, pyperclip
 python -m playwright install chromium
 python -m playwright codegen --save-storage=auth.json https://note.com/login   # 初回のみ。ログインして閉じる
-python tools/notecom_autopilot.py build/article_notecom.yaml --auth-state auth.json [--imagedir DIR] [--hashtags "#a,#b"] [--no-pause] [--close-wait SEC] [--record-video DIR] [--viewport WxH]
+python tools/notecom_autopilot.py build/article_notecom.yaml --auth-state auth.json [--imagedir DIR] [--hashtags "#a,#b"] [--no-pause] [--close-wait SEC] [--record-video DIR] [--viewport WxH] [--edit URL|KEY]
 ```
 
-`--auth-state` 省略時は環境変数 `NOTE_AUTH_STATE` を使う。`--record-video DIR` を付けると自動操作を録画し、`DIR/{YAML名}_{日時}.webm` に保存する。録画範囲はページの描画領域（ビューポート。既定 1280×1400、`--viewport 1024x768` のように変更可）のみで、アドレスバーやタブは含まない。Inspector での一時停止中や公開画面での待機中も録画は続く。途中でエラーになってもそこまでの録画は残る。録画には Playwright 同梱の ffmpeg が要る（`playwright install chromium` で入る。無いと言われたら `python -m playwright install ffmpeg`）。画像は `--imagedir` 配下を優先し、無ければ YAML のディレクトリ基準で解決する。既知の制約: リストは 1 階層のみ、表は等幅ブロック、インライン装飾は `inline: plain` で除去したものがそのまま表示される。
+`--auth-state` 省略時は環境変数 `NOTE_AUTH_STATE` を使う。`--record-video DIR` を付けると自動操作を録画し、`DIR/{YAML名}_{日時}.webm` に保存する。録画範囲はページの描画領域（ビューポート。既定 1280×1400、`--viewport 1024x768` のように変更可）のみで、アドレスバーやタブは含まない。Inspector での一時停止中や公開画面での待機中も録画は続く。途中でエラーになってもそこまでの録画は残る。録画には Playwright 同梱の ffmpeg が要る（`playwright install chromium` で入る。無いと言われたら `python -m playwright install ffmpeg`）。画像は `--imagedir` 配下を優先し、無ければ YAML のディレクトリ基準で解決する。`--edit` で既存記事を指定すると、新規記事ではなくその記事のエディタ（`https://editor.note.com/notes/KEY/edit/`）を開いて更新する。
+
+- 指定できるのは記事 URL（`https://note.com/USER/n/KEY`。独自ドメインの `/n/KEY` も可）、エディタ URL、記事キー（`n` で始まる英数字）のいずれか。
+- タイトルは YAML の `meta.title` で上書きし、**本文は全部消してから入力し直す**（変更箇所だけを書き換える差分更新はしない）。目次も消えて入れ直される。
+- カバー画像は、既存記事に設定済みならそのまま残す（差し替えはエディタで手動）。未設定なら新規と同じく `meta.cover` をアップロードする。
+- ハッシュタグは既存のものに加えて `meta.hashtags` / `--hashtags` を入力する。
+- 公開済み記事は、最後の更新（公開）ボタンを人間が押すまで公開中の内容は変わらない。途中で失敗したら、そのままブラウザを閉じればよい（下書きには途中までの編集が残ることがある）。
+
+既知の制約: リストは 1 階層のみ、表は等幅ブロック、インライン装飾は `inline: plain` で除去したものがそのまま表示される。
 
 リンク（`runs` の `url` 付き要素）は、リンクテキストを打った直後に Shift+← で選択し、バブルメニューが出るまで約 0.6 秒待ってから note の標準ショートカット Ctrl+K で URL 入力欄（`textarea` placeholder `https://`）を開き、URL を入れて「適用」→ Esc で確定し、End で行末に戻って続きを打つ。選択直後に Ctrl+K を押しても入力欄は開かないので待ちが必要。URL 入力欄が 3 秒以内に現れなければリンクを諦め、`（url）` をテキストとして補う（警告を表示）。
 

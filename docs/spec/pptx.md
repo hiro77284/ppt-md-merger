@@ -28,7 +28,7 @@ pptmdmerge pptmerge recipe.yaml --pptxnumbering idresolve
 | `--rebuild` | 出力 pptx が全入力より新しくても再マージする（増分ビルドのタイムスタンプスキップを無効化。後述） | 任意 |
 | `--deletecsl` `on`\|`off` | **結合済み pptx** に対する CSL マーカー処理を指定する。`on`＝CSL スライド削除処理、`off`＝CSL マーカー消去処理（レシピ `indexer.deletecsl` を上書き）。個別 pptx の前処理には影響しない | 任意 |
 | `--deletecsp` `on`\|`off` | `#CSP#` マーカーを含むシェイプを削除するか指定する（レシピ `indexer.deletecsp` を上書き） | 任意 |
-| `--pptxnumbering` `no`\|`chapt_section`\|`idresolve` | タイトル連番アルゴリズムを指定する（レシピ `indexer.pptxnumbering` を上書き） | 任意 |
+| `--pptxnumbering` `no`\|`chapter_section`\|`idresolve` | タイトル連番アルゴリズムを指定する（レシピ `indexer.pptxnumbering` を上書き）。従来の `chapt_section` も `chapter_section` と同じ意味で受け付ける | 任意 |
 | `--no-check` | チェックデータ（`output.checkfilename` の `pptx_entries`）が存在しても insertpptx 整合性チェックをスキップする | 任意 |
 | `--preprocess` | マージ前に各 `procedure` の `insertpptx` ソース pptx を前処理し、前処理済み pptx をマージ入力として読み込む（後述） | 任意 |
 
@@ -55,7 +55,7 @@ pptmdmerge pptmerge recipe.yaml --pptxnumbering idresolve
 | 項目 | 内容 |
 | ---- | ---- |
 | 前処理対象 | `procedure` 内の各 `insertpptx` に指定した pptx（`fragment.dirs` を順に探して解決。同一 pptx は 1 回だけ前処理） |
-| 前処理の内容 | 単一ファイルに対する pptmerge。対象 pptx を `insertpptx`（`slides: all`）1 件として処理する。**一般マーカー処理のみ**（`--deletecsp`、`#TEMP#`/`#MEMO#`、`#CHAPT#`/`#SECTION#`/`#SUBSECTION#`/`#STAY#` 等）と、レシピ `vars` による `{{v:..}}` 置換を適用する。`pptmerge.stylebase` は適用しない |
+| 前処理の内容 | 単一ファイルに対する pptmerge。対象 pptx を `insertpptx`（`slides: all`）1 件として処理する。**一般マーカー処理のみ**（`--deletecsp`、`#TEMP#`/`#MEMO#`、`#CHAPTER#`/`#SECTION#`/`#SUBSECTION#`/`#STAY#` 等）と、レシピ `vars` による `{{v:..}}` 置換を適用する。`pptmerge.stylebase` は適用しない |
 | CSL マーカーの扱い | **一切処理しない**（`#CSL#` はそのまま残す）。`indexer.deletecsl` / `--deletecsl` を指定しても前処理の挙動は変わらない。CSL 処理は結合後にのみ行う |
 | 出力ファイル名 | 元の pptx 名に `_preprocessed` を付加（例 `deck.pptx` → `deck_preprocessed.pptx`） |
 | 出力先 | `output.outputdir` |
@@ -85,20 +85,20 @@ pptmerge:                     # スタイルベース PPTX の指定（省略可
                               # 省略時は procedure 内の最初の insertpptx ファイルを代わりに使用する
 
 indexer:
-  pptxnumbering: no           # タイトル連番アルゴリズム（no / chapt_section / idresolve。省略時は no）
-  chapter_marker: "#CHAPT#"   # チャプタースライドを示すテキストマーカー（chapt_section モードのみ）
-  section_marker: "#SECTION#" # セクションスライドを示すテキストマーカー（chapt_section モードのみ）
-  subsection_marker: "#SUBSECTION#" # サブセクションスライドを示すテキストマーカー（chapt_section モードのみ）
-  stay_marker: "#STAY#"       # 章・節カウンタのインクリメントを抑制するテキストマーカー（chapt_section モードのみ）
+  pptxnumbering: no           # タイトル連番アルゴリズム（no / chapter_section / idresolve。省略時は no。従来の chapt_section も可）
+  chapter_marker: "#CHAPTER#" # チャプタースライドを示すテキストマーカー（chapter_section モードのみ。省略記法 #CHAPT# も可）
+  section_marker: "#SECTION#" # セクションスライドを示すテキストマーカー（chapter_section モードのみ）
+  subsection_marker: "#SUBSECTION#" # サブセクションスライドを示すテキストマーカー（chapter_section モードのみ）
+  stay_marker: "#STAY#"       # 章・節カウンタのインクリメントを抑制するテキストマーカー（chapter_section モードのみ）
   delimiter: "."              # 節番号の区切り文字（例: 1.2）
   separator: ") "             # 番号とタイトルの区切り文字（例: 1) タイトル）
   deletecsl: false            # #CSL# 含むスライドを削除する
   deletecsp: false            # #CSP# 含むシェイプを削除する
 
 procedure:
-  - chapter: 1          # チャプターカウンタを設定する値
+  - chapter: 1          # チャプターカウンタを設定する値（"+" / "+N" / "-" / "-N" で増減、値の省略は "+"）
   - section: 1          # セクションカウンタを設定する値
-  - subsection: 1       # サブセクションカウンタを設定する値（chapt_section では次の #SUBSECTION# スライドから反映）
+  - subsection: 1       # サブセクションカウンタを設定する値（chapter_section では次の #SUBSECTION# スライドから反映）
   - beginstay  # この行以降、連番カウンタを凍結する
   - endstay  # 連番カウンタ凍結を解除する
   - insertpptx: doc_a.pptx   # fragment.dirs から探すファイル名
@@ -106,6 +106,12 @@ procedure:
                                 # カンマ区切り文字列: "1, 3-5, 7"
                                 # 配列: [1, "3-5", 7]
     separator_before: false     # 直前に空白スライドを挿入するか（省略時は separator.enabled に従う）
+  - insertpptx: doc_b.pptx
+    slides: 1
+    chapter: "+"                # 各スライドを章スライドとして採番（chapter_section のみ。#CHAPTER# の代わり）
+    section: "0"                # section / subsection も書ける（値の書式は chapter 操作と同じ）
+    nonumbering: false          # true で各スライドを #NONUMBERING# ありとして扱う
+    stay: false                 # true で各スライドを #STAY# ありとして扱う
 
 separator:
   enabled: false        # insertpptx 間に自動で空白スライドを挿入する
@@ -119,7 +125,7 @@ log:
 
 ### 入力
 
-* `fragment.dirs` から探す PPTX ファイル群（`procedure` の `insertpptx` で指定）。`fragment.dirs` 省略時は警告のうえ workdir（省略時は YAML と同じディレクトリ）を使用する
+* `fragment.dirs` から探す PPTX ファイル群（`procedure` の `insertpptx` で指定）。`fragment.dirs` 省略時は workdir（省略時は YAML と同じディレクトリ）を使用する。警告は workdir が YAML のディレクトリと異なるときだけ出す
 
 ### 出力
 
@@ -159,16 +165,17 @@ log:
 | `indexer.pptxnumbering` | 動作 |
 | ----------------------- | ---- |
 | `no`（省略時の既定） | スライドタイトルを変更しない |
-| `chapt_section` | `chapter` / `section` / `subsection` カウンタに従い、`#CHAPT#` / `#SECTION#` / `#SUBSECTION#` / `#STAY#` マーカーでスライドタイトルを連番付与形式に書き換える（[chapt_section モードの動作詳細](#chapt_section-モードの動作詳細)）。`#NOREPLACE#` があるスライドも連番タイトル書き換えは実行される |
+| `chapter_section` | `chapter` / `section` / `subsection` カウンタに従い、`#CHAPTER#` / `#SECTION#` / `#SUBSECTION#` / `#STAY#` マーカーでスライドタイトルを連番付与形式に書き換える（[chapter_section モードの動作詳細](#chapter_section-モードの動作詳細)）。`#NOREPLACE#` があるスライドも連番タイトル書き換えは実行される |
+| `chapt_section` | `chapter_section` の従来の省略記法。動作は `chapter_section` と同じ（引き続き使える） |
 | `idresolve` | `output.idresolvedfilename` を読み込み、各スライドのノートから `{{#id:<TYPE>:<PART>:<LOCAL>}}` を検出して、一致する `full_id` の `label` でスライドタイトルを置き換える |
 
-#### chapt_section モードの動作詳細
+#### chapter_section モードの動作詳細
 
 結合後のスライドを順に走査し、スライド上のマーカーと `procedure` の `chapter` / `section` / `subsection` 操作でカウンタ（`chapter` / `section` / `subsection`、初期値 0）を進め、タイトルを下表の書式に書き換える。
 
 | スライド | カウンタ操作 | タイトル書式（既定の `delimiter` / `separator`） |
 | -------- | ------------ | ------------------------------------------------ |
-| `#CHAPT#` あり | chapter +1、section → 0、subsection → 0 | `{chapter}) タイトル`（例 `2) 概要`） |
+| `#CHAPTER#` あり | chapter +1、section → 0、subsection → 0 | `{chapter}) タイトル`（例 `2) 概要`） |
 | `#SECTION#` あり | section → 1、subsection → 0 | `{chapter}.{section}) タイトル` |
 | `#SUBSECTION#` あり | subsection +1 | `{chapter}.{section}.{subsection}) タイトル`（例 `2.3.1) 詳細`） |
 | マーカーなし（通常スライド） | section +1、subsection → 0 | `{chapter}.{section}) タイトル` |
@@ -179,10 +186,42 @@ log:
 | `section` | section を値に従い設定、subsection → 0 |
 | `subsection` | subsection を値に従い設定（通常スライドは引き続き節として数えるため、反映されるのは次の `#SUBSECTION#` スライド以降） |
 
+`chapter` / `section` / `subsection` の値（procedure 操作・insertpptx のキー共通。現在値が 2 のときの例）:
+
+| 値 | 結果 |
+| -- | ---- |
+| 省略（`- chapter:`）・`"+"` | 現在値 +1（例 3） |
+| `"+N"` | 現在値 +N（`"+2"` で 4） |
+| `"-"` / `"-N"` | 現在値 -1 / -N（`"-"` で 1） |
+| 整数 `N` または `"N"` | N に設定（`3` / `"3"` で 3） |
+
+procedure 操作はカウンタを動かすだけで、番号が付くのは次に挿入されるスライドから。そのスライドに `#CHAPTER#` があればそこでさらに +1 される（例: `- chapter: "+"` の直後の `#CHAPTER#` スライドは 2 つ進む）。
+
+#### insertpptx の chapter / section / subsection / nonumbering / stay
+
+insertpptx 項目に `chapter` / `section` / `subsection` / `nonumbering` / `stay` を書くと、その項目で挿入する**各スライド**に、スライド上にマーカーがあるのと同じ扱いで適用する（`slides` が複数なら全スライドに同じ指定）。pptx 側にマーカーを書かずにレシピだけで階層を決められる。chapter_section モードのときだけ有効（他のモードでは無視され、validate が警告する）。
+
+| キー | 各スライドでの扱い |
+| ---- | ------------------ |
+| `chapter: 値` | chapter を値に従い設定、section → 0、subsection → 0。章スライドの書式 `{chapter}) タイトル` |
+| `section: 値` | section を値に従い設定、subsection → 0。節スライドの書式 |
+| `subsection: 値` | subsection を値に従い設定。小節スライドの書式 |
+| `nonumbering: true` | `#NONUMBERING#` ありと同じ（カウンタは進むがタイトルは書き換えない） |
+| `stay: true` | `#STAY#` ありと同じ（カウンタを進めず直前と同じ階層・番号） |
+
+- 値の書式は上の表と同じ。マーカーと違い `"+"` 以外も書ける（例 `chapter: 3`、`section: "+2"`）。
+- 複数のキーを書いたときは chapter → section → subsection の順にカウンタへ適用し、タイトル書式は書いたうちの**最上位**の階層にする（`chapter: "+"` と `section: "0"` なら章スライド。`chapter: 2` と `section: 3` なら `2) タイトル` で、次の通常スライドは `2.4)`）。
+- `chapter` / `section` / `subsection` のどれかを書いた項目では、スライド上の `#CHAPTER#` / `#SECTION#` / `#SUBSECTION#` は採番に使わない（項目のキーを優先する。マーカー文字列の除去は従来どおり）。
+- `nonumbering` / `stay` はスライド上のマーカーとの OR。`false` や省略はスライド上の `#NONUMBERING#` / `#STAY#` を打ち消さない。
+- `beginstay`〜`endstay` 区間では、マーカーと同じく項目のキーでもカウンタは進まない。
+- `stay: true` と `chapter` / `section` / `subsection` の同時指定、不正な値（例 `chapter: "x"`、`stay: "yes"`）は pptmerge のエラー（validate は警告）。
+- version 2 以降の記法では `- insertpptx: a.pptx` と同じ要素に `chapter:` 等を書く（insertpptx の付属キーとして読む。レシピ version は変わらない）。
+
 - `#SUBSECTION#` は 3 階層目にしたいスライドにだけ付ける。通常スライドの扱い（節 +1）は従来どおりなので、`#SUBSECTION#` を使わないレシピの番号は変わらない。
-- 同じスライドに `#CHAPT#` / `#SECTION#` と `#SUBSECTION#` が同居する場合は `#CHAPT#` / `#SECTION#` を優先し、`#SUBSECTION#` は無視する。
+- 同じスライドに `#CHAPTER#` / `#SECTION#` と `#SUBSECTION#` が同居する場合は `#CHAPTER#` / `#SECTION#` を優先し、`#SUBSECTION#` は無視する。
 - `#STAY#` を含むスライドと `beginstay`〜`endstay` 区間のスライドはカウンタを進めず、直前のスライドと同じ階層・番号でタイトルを付ける（`#SUBSECTION#` スライドの続きに `#STAY#` を付けると同じ小節番号になる）。
-- マーカー文字列は `indexer.chapter_marker` / `section_marker` / `subsection_marker` / `stay_marker` で変更できる。
+- 章マーカーは `#CHAPTER#` が標準記法。従来の省略記法 `#CHAPT#` も同じ意味で使える（同じスライドに両方あっても章は 1 つだけ進む）。マーカー文字列の除去も両方が対象。
+- マーカー文字列は `indexer.chapter_marker` / `section_marker` / `subsection_marker` / `stay_marker` で変更できる。`chapter_marker` が `"#CHAPTER#"`（既定）または `"#CHAPT#"` のときは両方の記法を章マーカーとして扱い、それ以外の文字列にしたときはその文字列だけを章マーカーとする。
 
 #### idresolve モードの動作詳細
 
@@ -195,6 +234,7 @@ idresolve モードのタイトル後処理は、**定義マーカー**と**参�
 | `{{titlelabel:FULL_ID}}` | 参照 | 可（複数スライド可） | 収集しない | タイトルを `label` で置換 |
 
 - `FULL_ID` = `<IDENTIFIER_TYPE>:<PART_ID>:<LOCAL_ID>`。`number` / `label` は `output.idresolvedfilename` の `entries` から `full_id` 一致で引く。
+- 参照マーカーの `FULL_ID` は `@名前` の別名でもよい（`{{titlelabel:@install}}`。[別名](md_pipeline.md#別名alias名前)）。ノート内の `{{num:}}` / `{{title:}}` / `{{label:}}` も同じ。
 - 参照マーカー（`{{enclosenum:}}` / `{{titlelabel:}}`）は ID を**定義しない**ため idcollect の inventory に拾われず、同一 FULL_ID を複数スライドで使える。これらは pptmdexport が MD 出力時に除去する（[pptmdexport のノート専用参照マーカー除去](#ノート専用参照マーカーの除去)参照）ため、`{{BLOCK:MD}}` の `export-note:` 直後など MD ブロック内に記述してもエクスポート MD には残らない。pptmerge idresolve は結合済み pptx のノート原文を走査するため、MD から除去されても番号付けは正しく機能する。
 - 参照先の FULL_ID は、別の md（`{{#id:}}`）等で定義され resolved に存在している必要がある。
 
@@ -273,11 +313,11 @@ procedure:
 
 - `<__BASEFILENAME__>` → `<__FILENAME__>` → `<__SLIDENUM__>` → `<__TITLE__>` → `{{v:VARIABLE}}` の順に適用される
 - 置換対象はスライド上のすべてのシェイプのテキストフレーム、テーブルシェイプの全セル、グループシェイプの子要素（再帰）、およびノートページのテキストフレーム
-- `chapt_section` モードでタイトル連番を付与する際も、有効変数（グローバル＋per-insertpptx）がスライドタイトルに事前適用されるため、`{{v:VARIABLE}}` を含むタイトルも正しく連番形式に組み込まれる
+- `chapter_section` モードでタイトル連番を付与する際も、有効変数（グローバル＋per-insertpptx）がスライドタイトルに事前適用されるため、`{{v:VARIABLE}}` を含むタイトルも正しく連番形式に組み込まれる
 
 #### タイトル書式の保持
 
-`chapt_section` / `idresolve` モードでスライドタイトルを書き換える際、XML を直接操作することで段落の配置（センタリング等）とランのフォント書式（フォント名・サイズ・太字・色）を保持する。
+`chapter_section` / `idresolve` モードでスライドタイトルを書き換える際、XML を直接操作することで段落の配置（センタリング等）とランのフォント書式（フォント名・サイズ・太字・色）を保持する。
 
 ### insertpptx の slides 指定書式
 
@@ -293,13 +333,13 @@ procedure:
 
 範囲記法 `N-M` は `N ≤ M`、`N ≥ 1` でなければエラーとなる。`N-END` の `END` は insertmd のファイル名レンジ `[from-END]` と共通の「範囲の終端＝最後まで」を表す語（大文字小文字は区別しない）。挿入元 pptx のスライド枚数で展開し、`N` が枚数を超える・`N < 1` ならエラー。全スライドは従来どおり `all`（`all` は単独の値で、範囲の終端には書けない）。
 
-### `#STAY#` マーカーの動作（chapt_section モード）
+### `#STAY#` マーカーの動作（chapter_section モード）
 
 スライドに `#STAY#` マーカーが含まれる場合、カウンタのインクリメントを抑制する。
 
 | 状況 | `#STAY#` なし | `#STAY#` あり |
 | ---- | ------------ | ------------ |
-| `#CHAPT#` あり | chapter +1、section → 0、subsection → 0 | chapter・section・subsection 変化なし |
+| `#CHAPTER#` あり | chapter +1、section → 0、subsection → 0 | chapter・section・subsection 変化なし |
 | `#SECTION#` あり | section → 1（セクション先頭リセット）、subsection → 0 | section・subsection 変化なし |
 | `#SUBSECTION#` あり | subsection +1 | subsection 変化なし |
 | マーカーなし（通常スライド） | section +1、subsection → 0 | section・subsection 変化なし |
@@ -317,17 +357,18 @@ procedure:
 | `<__SLIDENUM__>` 置換 | 実行 | スキップ |
 | `<__TITLE__>` 置換 | 実行 | スキップ |
 | `{{v:VARIABLE}}` 置換 | 実行 | スキップ |
-| `#CHAPT#`/`#SECTION#`/`#SUBSECTION#`/`#STAY#` テキスト除去 | 実行 | スキップ |
+| `#CHAPTER#`/`#SECTION#`/`#SUBSECTION#`/`#STAY#` テキスト除去 | 実行 | スキップ |
 | `#CSL#` テキスト除去（CSL マーカー消去処理） | 実行 | スキップ |
 | `#CSP#` テキスト除去（`deletecsp: false` 時） | 実行 | スキップ |
-| 章・節番号付きタイトル書き換え（chapt_section） | 実行 | **実行**（スキップしない） |
+| 章・節番号付きタイトル書き換え（chapter_section） | 実行 | **実行**（スキップしない） |
 | `{{#id:...}}` タイトル書き換え（idresolve） | 実行 | スキップ |
+| `#NOREPLACE#` 自身のテキスト除去 | — | **実行**（判定後に除去） |
 
 `#NOREPLACE#` はスライド単位でノートの置換もまとめてスキップする。ノートの一部の行だけを置換したくないときは `{{noref:begin}}` … `{{noref:end}}` で囲む。範囲内の行はノート置換（`<__X__>`・`{{v:}}`・`{{num/title/label:}}`）の対象外になり、マーカーはノートに残る（pptmdexport・render でも同じ範囲を置換せず、render がマーカーを除去する。[md_pipeline](md_pipeline.md#置換抑制範囲norefbegin--norefend)）。
 
 ### `#NONUMBERING#` マーカーの動作
 
-スライドのシェイプテキストに `#NONUMBERING#` が含まれる場合、`chapt_section` モードの章・節番号付きタイトル書き換えをスキップする。カウンタのインクリメント自体は通常通り行われる。
+スライドのシェイプテキストに `#NONUMBERING#` が含まれる場合、`chapter_section` モードの章・節番号付きタイトル書き換えをスキップする。カウンタのインクリメント自体は通常通り行われる。
 
 | 処理 | `#NONUMBERING#` なし | `#NONUMBERING#` あり |
 | ---- | ------------------- | ------------------- |
@@ -336,13 +377,23 @@ procedure:
 
 `#NOREPLACE#` と `#NONUMBERING#` は独立して機能する。両方あれば両方の抑制が適用される。
 
+#### マーカー文字列の除去
+
+`#NOREPLACE#` / `#NONUMBERING#` は判定専用のマーカーで、pptmerge の出力には残さない。`#CHAPTER#` 等と同じく後処理（マーカー処理）で除去する。
+
+- 除去は、付番（章・節番号付きタイトル書き換え）・idresolve のタイトル書き換え・`#NOREPLACE#` による置換スキップの判定がすべて済んだ後に行う。判定結果は変わらない
+- 消すのはマーカー文字列と直後の空白 1 文字（半角スペース・タブ・全角スペース）だけ。`#CHAPTER#` 等と違い、行の残りは消さない
+- `#NOREPLACE#` スライドでも除去する（他のテキストクリーンアップはスキップされたまま）
+- 対象はテキストフレーム・表セル・グループ子要素。まずラン単位で消し、ランをまたいで残った場合だけ段落テキストごと置き換える（このときその段落のラン単位の書式は失われる。`#CHAPTER#` 等の除去と同じ）
+- `--preprocess` の前処理（一般マーカー処理）でも同じく除去する。単独の [pptdeletecsl](#pptdeletecsl) は除去しない
+
 ### マーカーの分類と処理タイミング
 
 マーカーを 2 つに分けて扱う。
 
 | 分類 | 対象 | 処理する場所 |
 | ---- | ---- | ------------ |
-| **一般マーカー** | `#CSL#` 以外のすべて（`#CSP#` / `#TEMP#` / `#MEMO#` / `#CHAPT#` / `#SECTION#` / `#SUBSECTION#` / `#STAY#` など） | 個別 pptx でも結合済み pptx でも処理してよい |
+| **一般マーカー** | `#CSL#` 以外のすべて（`#CSP#` / `#TEMP#` / `#MEMO#` / `#CHAPTER#` / `#SECTION#` / `#SUBSECTION#` / `#STAY#` など） | 個別 pptx でも結合済み pptx でも処理してよい |
 | **CSL マーカー** | `#CSL#` のみ | **結合済み pptx に対して pptmerge の最後でのみ**処理する |
 
 CSL マーカーへの処理は 2 種類ある。
@@ -420,6 +471,7 @@ pptmdmerge pptimgexport recipe.yaml --dry-run
 
 ```yaml
 source:
+  croppdfdir: build/slides    # cropsrc.pdf 省略時のスライド PDF 出力先（<pptx の stem>_slides.pdf）。省略時は outputdir
   cropsrc:                    # 単一エントリ（辞書形式）または複数エントリ（リスト形式）
     pptx: slides/deck.pptx   # 読み込む PPTX ファイル（必須）。workdir 基準
     pdf: slides/deck.pdf      # 切り出し元 PDF（必須）。workdir 基準
@@ -438,7 +490,7 @@ output:
   force: false                # --force 相当（全サブコマンド共通）
 ```
 
-`cropsrc` は辞書形式（単一ペア）またはリスト形式（複数ペア）のどちらでも指定できる。各エントリの `pptx` は必須。`pdf` を省略（空欄）すると `output.outputdir/<pptx の stem>_slides.pdf` を自動で使う（`_slides` を付けるのは、`ppt_to_pdf` の成果物 PDF `<targetbasefilename>.pdf` と同名になって上書きされるのを避けるため。`ppt_to_pdf` は両者が同じパスになるレシピを開始前にエラーにする）。
+`cropsrc` は辞書形式（単一ペア）またはリスト形式（複数ペア）のどちらでも指定できる。各エントリの `pptx` は必須。`pdf` を省略（空欄）すると、`output.outputdir/<pptx の stem>_slides.pdf`（`source.croppdfdir` があれば `<croppdfdir>/<pptx の stem>_slides.pdf`）を自動で使う（`_slides` を付けるのは、`ppt_to_pdf` の成果物 PDF `<targetbasefilename>.pdf` と同名になって上書きされるのを避けるため。`ppt_to_pdf` は両者が同じパスになるレシピを開始前にエラーにする）。
 
 ### スライドノートのメタデータ形式
 
@@ -1167,6 +1219,7 @@ pptmdmerge pptpdfexport recipe.yaml --dry-run
 
 ```yaml
 source:
+  croppdfdir: build/slides    # cropsrc.pdf 省略時のスライド PDF 出力先（<pptx の stem>_slides.pdf）。省略時は outputdir
   cropsrc:                    # 単一エントリ（辞書形式）または複数エントリ（リスト形式）
     pptx: slides/deck.pptx   # 変換元 PPTX（必須）。workdir 基準
     pdf: slides/deck.pdf      # 出力先 PDF（必須）。workdir 基準
@@ -1180,7 +1233,7 @@ source:
 #       pdf: slides/deck2.pdf
 ```
 
-`cropsrc` は辞書形式（単一ペア）またはリスト形式（複数ペア）のどちらでも指定できる。各エントリの `pptx` は必須。`pdf` を省略（空欄）すると `output.outputdir/<pptx の stem>_slides.pdf` を自動で使う（`_slides` を付けるのは、`ppt_to_pdf` の成果物 PDF `<targetbasefilename>.pdf` と同名になって上書きされるのを避けるため。`ppt_to_pdf` は両者が同じパスになるレシピを開始前にエラーにする）。パスは `workdir`（省略時は YAML と同じディレクトリ）を基準に解決する。PowerPoint アプリケーションは全エントリを通じて 1 回だけ起動する。
+`cropsrc` は辞書形式（単一ペア）またはリスト形式（複数ペア）のどちらでも指定できる。各エントリの `pptx` は必須。`pdf` を省略（空欄）すると、`output.outputdir/<pptx の stem>_slides.pdf`（`source.croppdfdir` があれば `<croppdfdir>/<pptx の stem>_slides.pdf`）を自動で使う（`_slides` を付けるのは、`ppt_to_pdf` の成果物 PDF `<targetbasefilename>.pdf` と同名になって上書きされるのを避けるため。`ppt_to_pdf` は両者が同じパスになるレシピを開始前にエラーにする）。パスは `workdir`（省略時は YAML と同じディレクトリ）を基準に解決する。PowerPoint アプリケーションは全エントリを通じて 1 回だけ起動する。
 
 ### エラー条件
 

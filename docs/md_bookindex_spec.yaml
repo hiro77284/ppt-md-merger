@@ -1,0 +1,24 @@
+# 巻末索引データ yaml の仕様（bookindexcollect の出力。docs/design_book_index.md）
+schema_version: integer   # 1
+kind: bookindex
+
+generated:
+  by: string
+  at: string  # ISO 8601 datetime
+
+source:
+  config_yaml: string
+
+terms:                     # 並べ替え済み（グループ順 → よみ → 表記）
+  - key: string            # 見出し語
+    yomi: string | null    # よみ（英字・記号の語などは null）
+    group: string          # グループ見出し: 記号・数字 / A〜Z / あ か さ た な は ま や ら わ / その他
+    occurrences:           # 文書順
+      - id: string | null  # 出現した #id ブロックの FULL_ID（chapter / section / subsection）。最初の見出し id より前は null
+        source: string | null  # ソースファイル（<!-- source: --> の値）
+        count: integer     # そのブロックで続けて出た回数
+
+# よみの辞書（bookindex.terms で指定するファイル）
+# kind: bookindex_terms
+# terms:
+#   見出し語: よみ

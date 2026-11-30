@@ -65,6 +65,10 @@ source:
     type: [mapping, list]
     required: false
     description: 画像・MD・図版 YAML を取り出す元の pptx（pptx / pdf / dpi）
+  croppdfdir:
+    type: string
+    required: false
+    description: cropsrc[].pdf 省略時にスライド PDF（<pptx の stem>_slides.pdf）を置くディレクトリ。省略時は outputdir
   cropimagedirs:
     type: [string, list]
     required: false
@@ -91,8 +95,8 @@ indexer:
   chapter_marker: 
     type: string
     required: false
-    default: '#CHAPT#'
-    description: 章番号操作を行うマーカー文字列
+    default: '#CHAPTER#'
+    description: 章番号操作を行うマーカー文字列（既定 '#CHAPTER#' か '#CHAPT#' なら両方の記法を受け付ける）
   
   section_marker:
     type: string
@@ -250,6 +254,21 @@ procedure:
       type: mapping
       required: false
       description: insertpptx のこの要素だけで有効な変数
+
+    # insertpptx の付属キー chapter / section / subsection（値は上の chapter 操作と同じ形式）と
+    # nonumbering / stay。pptmerge の indexer.pptxnumbering: chapter_section でだけ有効で、
+    # 挿入する各スライドに「そのスライドにマーカーがある」のと同じ扱いで適用する（docs/spec/pptx.md）
+    nonumbering:
+      type: boolean
+      required: false
+      default: false
+      description: insertpptx の各スライドを #NONUMBERING# ありとして扱う（true のとき。false はスライド上のマーカーを打ち消さない）
+
+    stay:
+      type: boolean
+      required: false
+      default: false
+      description: insertpptx の各スライドを #STAY# ありとして扱う（true のとき）。chapter / section / subsection との同時指定はエラー
 
     title:
       type: string

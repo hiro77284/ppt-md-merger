@@ -21,6 +21,7 @@ from md_merge.ppt_build import run as run_ppt_build
 from md_merge.githubmd import run as run_githubmd
 from md_merge.merge import run as run_merge
 from md_merge.idcollect import run as run_idcollect
+from md_merge.bookindexcollect import run as run_bookindexcollect
 from md_merge.idresolve import run as run_idresolve
 from md_merge.pandoc import run as run_pandoc
 from md_merge.pptmerge import run as run_pptmerge
@@ -149,6 +150,17 @@ def _make_parser() -> argparse.ArgumentParser:
     idcol.add_argument("--workdir", "-w", metavar="DIR", help="Base directory for relative paths")
     idcol.add_argument("--force", action="store_true", help="Overwrite existing inventory file")
 
+    # ── bookindexcollect ───────────────────────────────────────────────────
+    bookidx = sub.add_parser(
+        "bookindexcollect",
+        parents=[common],
+        help="Collect book-index marks ([term]{.index} / {{idx:term:yomi}}) from a built MD and write "
+             "the term -> #id block YAML (kind: bookindex)",
+    )
+    bookidx.add_argument("input", nargs="?", metavar="INPUT", help="Input YAML file")
+    bookidx.add_argument("--workdir", "-w", metavar="DIR", help="Base directory for relative paths")
+    bookidx.add_argument("--force", action="store_true", help="Overwrite existing book index file")
+
     # ── checkgen ───────────────────────────────────────────────────────────
     checkgen = sub.add_parser(
         "checkgen",
@@ -212,7 +224,7 @@ def _make_parser() -> argparse.ArgumentParser:
     pptmerge.add_argument("--rebuild", action="store_true", help="Rebuild even when the merged pptx is newer than every input (ignore incremental timestamp skip)")
     pptmerge.add_argument("--deletecsl", choices=["on", "off"], dest="delete_csl", metavar="on|off", help="結合済み pptx の CSL 処理: on=#CSL# を含むスライドを削除 / off=マーカー文字列のみ除去（recipe indexer.deletecsl を上書き）。個別 pptx には影響しない")
     pptmerge.add_argument("--deletecsp", choices=["on", "off"], dest="delete_csp", metavar="on|off", help="Delete shapes containing #CSP# marker (overrides recipe indexer.deletecsp)")
-    pptmerge.add_argument("--pptxnumbering", choices=["no", "chapt_section", "idresolve"], dest="pptxnumbering", help="Numbering algorithm (overrides recipe indexer.pptxnumbering)")
+    pptmerge.add_argument("--pptxnumbering", choices=["no", "chapter_section", "chapt_section", "idresolve"], dest="pptxnumbering", help="Numbering algorithm (overrides recipe indexer.pptxnumbering)")
     pptmerge.add_argument("--no-check", action="store_true", dest="no_check", help="Skip insertpptx content drift check even when a check file exists")
     pptmerge.add_argument("--preprocess", action="store_true", help="Preprocess each procedure insertpptx source pptx (single-file pptmerge, slides:all) and merge the preprocessed copies. 一般マーカー処理（--deletecsp 等）と recipe vars のみ適用し #CSL# は残す。Deleted after merge unless --keep-work")
 
@@ -230,7 +242,7 @@ def _make_parser() -> argparse.ArgumentParser:
     c2p = sub.add_parser(
         "crop_to_pdf",
         parents=[common],
-        help="Run crop → merge → idcollect → idresolve → render → pandoc in sequence",
+        help="Run crop → merge → idcollect → bookindexcollect → idresolve → render → pandoc in sequence",
     )
     c2p.add_argument("input", nargs="?", metavar="INPUT", help="Input YAML file")
     c2p.add_argument("--workdir", "-w", metavar="DIR", help="Base directory for relative paths")
@@ -301,7 +313,7 @@ def _make_parser() -> argparse.ArgumentParser:
     p2p = sub.add_parser(
         "ppt_to_pdf",
         parents=[common],
-        help="Run pptimgexport → pptmdexport → merge → idcollect → idresolve → render → pandoc in sequence",
+        help="Run pptimgexport → pptmdexport → merge → idcollect → bookindexcollect → idresolve → render → pandoc in sequence",
     )
     p2p.add_argument("input", nargs="?", metavar="INPUT", help="Input YAML file")
     p2p.add_argument("--workdir", "-w", metavar="DIR", help="Base directory for relative paths")
@@ -377,7 +389,7 @@ def _make_parser() -> argparse.ArgumentParser:
     pb.add_argument("--deletecsl", nargs="?", const="on", choices=["on", "off"], default=None, dest="delete_csl", metavar="[on|off]", help="--pptx の pptmerge にだけ効く: 結合済み pptx の CSL 処理 on=#CSL# スライド削除 / off=マーカー文字列のみ除去（recipe indexer.deletecsl を上書き）。--pptx なしでは無視して警告する")
     pb.add_argument("--deletecsp", nargs="?", const="on", choices=["on", "off"], default=None, dest="delete_csp", metavar="[on|off]", help="Delete shapes containing #CSP#. Bare flag = on; 'off' forces off; omitted = recipe indexer.deletecsp. Effective with --preprocess and/or --pptx (applied to the merged pptx)")
     pb.add_argument("--no-check", action="store_true", dest="no_check", help="Skip the pre-merge insertmd drift check (no confirmation prompt); with --pptx, also the insertpptx drift check")
-    pb.add_argument("--pptxnumbering", choices=["no", "chapt_section", "idresolve"], dest="pptxnumbering", help="--pptx の pptmerge の番号付け方法（recipe indexer.pptxnumbering を上書き）。--pptx なしでは無視して警告する")
+    pb.add_argument("--pptxnumbering", choices=["no", "chapter_section", "chapt_section", "idresolve"], dest="pptxnumbering", help="--pptx の pptmerge の番号付け方法（recipe indexer.pptxnumbering を上書き）。--pptx なしでは無視して警告する")
     pb_out = pb.add_argument_group("outputs (no MD output = stop after render, rendered MD is the deliverable)")
     pb_out.add_argument("--pdf", action="store_true", help="PDF via pandoc (output.pdffilename), like ppt_to_pdf")
     pb_out.add_argument("--puremd", action="store_true", help="puremd MD (output.puremdfilename), like ppt_to_puremd")
@@ -548,6 +560,8 @@ def main() -> None:
                 code = run_merge(args)
             case "idcollect":
                 code = run_idcollect(args)
+            case "bookindexcollect":
+                code = run_bookindexcollect(args)
             case "checkgen":
                 code = run_checkgen(args)
             case "checkverify":

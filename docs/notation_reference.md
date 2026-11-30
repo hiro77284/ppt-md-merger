@@ -17,9 +17,10 @@
 
 | 記法 | 書く場所 | 処理する段 | 意味 | 詳細 |
 |---|---|---|---|---|
-| `{{#id:TYPE:PART:LOCAL}}` | 原稿MD / ノート | idcollect → idresolve → render | ID 定義。直後の見出しを採番対象にする。`TYPE` = `chapter`/`section`/`subsection`/`image`/`var`。3 部とも必須（`LOCAL` だけは `:` を含められる）。崩れた形は登録されず警告 | [md_pipeline](spec/md_pipeline.md#マーカーフォーマット) |
+| `{{#id:TYPE:PART:LOCAL}}` | 原稿MD / ノート | idcollect → idresolve → render | ID 定義。直後の見出しを採番対象にする。`TYPE` = `chapter`/`section`/`subsection`/`image`/`var`（番号が付くのは `var` 以外）。3 部とも必須（`LOCAL` だけは `:` を含められる）。崩れた形は登録されず警告。FULL_ID の重複は警告 | [md_pipeline](spec/md_pipeline.md#マーカーフォーマット) |
 | （`indexer.autoid: true`） | レシピ | merge | `{{#id:}}` の無い `#`/`##`/`###` 見出しに `{{#id:TYPE:AUTOHEAD:N}}` を自動で付ける（PART `AUTOHEAD` は予約語） | [md_pipeline](spec/md_pipeline.md#id-の自動付与indexerautoid) |
-| `{{num:FULL_ID}}` | 原稿MD | render | 番号参照 | [md_pipeline](spec/md_pipeline.md#2-参照変換) |
+| `{{alias:名前}}` | 原稿MD / ノート（`{{#id:}}` と同じ行） | idcollect → render・pptmerge | ID に別名を付ける。参照で `FULL_ID` の代わりに `@名前` と書ける（`{{label:@名前}}` 等）。文書内で一意（重複は警告） | [md_pipeline](spec/md_pipeline.md#別名alias名前) |
+| `{{num:FULL_ID}}` / `{{num:@別名}}` | 原稿MD | render | 番号参照 | [md_pipeline](spec/md_pipeline.md#2-参照変換) |
 | `{{title:FULL_ID}}` | 原稿MD | render | タイトル参照 | 同上 |
 | `{{label:FULL_ID}}` | 原稿MD | render | ラベル（番号＋タイトル）参照 | 同上 |
 | `{{rawtitle:FULL_ID}}` | 原稿MD | render | pptx のタイトル枠の原文を参照（加工されない） | 同上 |
@@ -32,6 +33,9 @@
 | `{{nonum}}` | 原稿MD / ノート（`{{#id:}}` と同じ行） | idcollect → idresolve → render・pptmerge | ID は登録するが**採番しない**（番号を消費せず後続は連番のまま）。見出し・スライドタイトルは書いたまま | 同上 |
 | `{{enclosenum:FULL_ID}}` | ノート | pptmerge（idresolve モード） | スライドタイトルの先頭に `(番号) ` を前置。ID を定義しないので複数スライドで使える | [pptx](spec/pptx.md#idresolve-モードの動作詳細) |
 | `{{titlelabel:FULL_ID}}` | ノート | pptmerge（idresolve モード） | スライドタイトルを label で置換。ID を定義しない | 同上 |
+| `[語]{.index}` / `[語]{.index yomi=よみ key=見出し語}` | 原稿MD | bookindexcollect → pandoc（bookindex.lua） | 巻末索引の印（語は本文に出る）。`.term` などと併用可 | [md_pipeline](spec/md_pipeline.md#bookindexcollect) |
+| `{{idx:見出し語}}` / `{{idx:見出し語:よみ}}` | 原稿MD | 同上 | 本文に何も出さない巻末索引の印 | 同上 |
+| `{{printindex}}`（単独行） | 原稿MD | pandoc | 巻末索引ページの位置（PDF で索引ページに展開。procedure の `- insertindex` でも挿入できる） | 同上 |
 
 > `{{enclosenum:}}` / `{{titlelabel:}}` は pptmdexport が MD 出力時に除去するため、`{{BLOCK:MD}}` 内に書いてもエクスポート MD には残らない。
 
@@ -51,7 +55,6 @@
 
 ### 3.1 ブロック（fenced div）
 
-<<<<<<< Updated upstream
 | 記法 | 意味 | PDF（Typst） | HTML | GFM（puremd） |
 |---|---|---|---|---|
 | `::: {.note}` | 補足情報ボックス | `#sem-box("note")` | `<div class>`＋CSS | `> [!NOTE]` |
@@ -62,18 +65,6 @@
 | `::: {.blockindent}` | 字下げブロック（既定 2em、`indent=6em` 等で量を指定） | `#semblockindent` | `margin-left` | ラベル付き blockquote（`indent` は無視） |
 | `::: {.keep-together}` | 改ページ抑制 | `#semkeeptogether` | `break-inside:avoid` | unwrap |
 | `::: {.center}` | 中央寄せ | `#semcenter` | `text-align:center` | unwrap |
-=======
-| 記法                      | 意味                    | PDF（Typst）              | HTML                 | GFM（puremd）      |
-| ----------------------- | --------------------- | ----------------------- | -------------------- | ---------------- |
-| `::: {.note}`           | 補足情報ボックス              | `#sem-box("note")`      | `<div class>`＋CSS    | `> [!NOTE]`      |
-| `::: {.warning}`        | 注意喚起ボックス              | `#sem-box("warning")`   | 同上                   | `> [!WARNING]`   |
-| `::: {.leadline}`       | 擬似見出し・リード行            | `#sem-box("leadline")`  | 同上                   | `> [!IMPORTANT]` |
-| `::: {.widequote}`      | 幅広引用                  | `#sem-box("widequote")` | 同上                   | 素の blockquote    |
-| `::: {.largefontblock}` | 大きい文字ブロック             | `#semlargefontblock`    | 同上                   | ラベル付き blockquote |
-| `::: {.blockindent}`    | 字下げブロック（`indent=3em`） | `#semblockindent`       | 同上                   | ラベル付き blockquote |
-| `::: {.keep-together}`  | 改ページ抑制                | `#semkeeptogether`      | `break-inside:avoid` | unwrap           |
-| `::: {.center}`         | 中央寄せ                  | `#semcenter`            | `text-align:center`  | unwrap           |
->>>>>>> Stashed changes
 
 属性（`frame` / `colback` / `fontsize` / `left` / `width` / `center` ほか）は box 系の PDF（Typst）でのみ有効（値の書き方は旧 LaTeX 版と同じ）。一覧は [pandoc_filters](pandoc_filters.md#divboxeslua-の属性)。
 
@@ -115,6 +106,7 @@ indent=6em で深く字下げしています。
 | `[Ctrl+C]{.kbd}` | キー入力 | `#semkbd` | `<kbd>` | `<kbd>` |
 | `[語句]{.emph}` | 強調 | `#emph` | span | `*語句*` |
 | `[語句]{.rightlabel}` | 行末右寄せラベル | `#semrightlabel` | float:right | 素通し |
+| `[語句]{.index}` | 巻末索引の印（§1） | `#metadata(…)<sem-index>`＋語句 | 語句だけ | 語句だけ（併用クラスの規則が効く） |
 
 ### 3.3 リーフ記法
 
@@ -124,6 +116,8 @@ indent=6em で深く字下げしています。
 | `{{pagebreak}}` | 改ページ | `#pagebreak(weak: true)` | `div.pagebreak` | 破棄 |
 | `{{vfill}}` | 残り高を埋める | `#v(1fr)` | `div.vfill` | 破棄 |
 | `{{br}}`（大文字小文字は問わない） | 見出し内の強制改行 | `#linebreak()` | `<br>` | 破棄 |
+| `{{idx:見出し語:よみ}}` | 巻末索引の不可視の印（§1） | `#metadata(…)<sem-index>` | 破棄 | 破棄 |
+| `{{printindex}}` | 巻末索引ページ（§1） | `#sem-bookindex(…)` | 既定は破棄（`bookindex.html: sections` で節番号の一覧） | 破棄 |
 
 > リーフ記法はレシピの `procedure` に `insertvspace` / `insertpagebreak` / `insertvfill` 操作（vfill + 改ページは 1 行の `insertvfillpagebreak` でも可）を書いても挿入できる（[md_pipeline](spec/md_pipeline.md#行空け改ページの挿入insertvspace--insertpagebreak--insertvfill)）。
 
@@ -193,12 +187,12 @@ indent=6em で深く字下げしています。
 | `#CSL#` | CSL マーカー | そのスライドを削除（`indexer.deletecsl: true`）またはマーカーのみ消去。**結合済み pptx でのみ処理** | [pptx](spec/pptx.md#マーカーの分類と処理タイミング) |
 | `#CSP#` | 一般 | `deletecsp: true` のときそのシェイプを削除 | 同上 |
 | `#TEMP#` / `#MEMO#` | 一般 | そのシェイプを**常に削除** | 同上 |
-| `#CHAPT#` | 一般 | チャプタースライド（`pptxnumbering: chapt_section`） | [pptx](spec/pptx.md#タイトル後処理アルゴリズム) |
+| `#CHAPTER#` | 一般 | チャプタースライド（`pptxnumbering: chapter_section`）。従来の省略記法 `#CHAPT#` も同じ意味で使える | [pptx](spec/pptx.md#タイトル後処理アルゴリズム) |
 | `#SECTION#` | 一般 | セクションスライド（同上） | 同上 |
-| `#SUBSECTION#` | 一般 | サブセクションスライド（同上）。番号 `章.節.小節` を付ける | [pptx](spec/pptx.md#chapt_section-モードの動作詳細) |
-| `#STAY#` | 一般 | 章・節カウンタのインクリメントを抑制（同上） | [pptx](spec/pptx.md#stay-マーカーの動作chapt_section-モード) |
-| `#NONUMBERING#` | 一般 | `chapt_section` の番号付きタイトル書き換えをスキップ（**カウンタは進む**） | [pptx](spec/pptx.md#nonumbering-マーカーの動作) |
-| `#NOREPLACE#` | 一般 | そのスライドのタイトル置換・プレースホルダー置換をスキップ | [pptx](spec/pptx.md#noreplace-マーカーの動作) |
+| `#SUBSECTION#` | 一般 | サブセクションスライド（同上）。番号 `章.節.小節` を付ける | [pptx](spec/pptx.md#chapter_section-モードの動作詳細) |
+| `#STAY#` | 一般 | 章・節カウンタのインクリメントを抑制（同上） | [pptx](spec/pptx.md#stay-マーカーの動作chapter_section-モード) |
+| `#NONUMBERING#` | 一般 | `chapter_section` の番号付きタイトル書き換えをスキップ（**カウンタは進む**）。マーカー文字列は判定後に除去 | [pptx](spec/pptx.md#nonumbering-マーカーの動作) |
+| `#NOREPLACE#` | 一般 | そのスライドのタイトル置換・プレースホルダー置換をスキップ。マーカー文字列は判定後に除去 | [pptx](spec/pptx.md#noreplace-マーカーの動作) |
 
 マーカー名は `indexer.chapter_marker` 等で変更できる（[recipe_key_reference](recipe_key_reference.md)）。
 
@@ -230,6 +224,7 @@ indent=6em で深く字下げしています。
 
 | ドキュメント | 内容 |
 |---|---|
+| [README.md](README.md) | docs 以下の全文書の一覧 |
 | [recipe_key_reference.md](recipe_key_reference.md) | レシピ YAML の全キー一覧（キーの正典） |
 | [spec/md_pipeline.md](spec/md_pipeline.md) | merge / idcollect / idresolve / render の挙動 |
 | [spec/pptx.md](spec/pptx.md) | pptmerge / pptimgexport / pptmdexport / pptyamlexport の挙動 |

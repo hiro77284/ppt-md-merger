@@ -13,7 +13,7 @@ from pptx import Presentation
 
 from md_merge._filters import replace_slide_placeholders
 from md_merge._note_parser import parse_note_image_directives
-from md_merge._cropsrc import auto_cropsrc_pdf_path, cropsrc_entries, resolve_cropsrc_path
+from md_merge._cropsrc import auto_cropsrc_pdf_path, cropsrc_entries, croppdfdir_value, resolve_cropsrc_path
 from md_merge._output import EXIT_BAD_INPUT, EXIT_FAILURE, EXIT_NOT_FOUND, EXIT_OK, emit, setup_logging
 from md_merge._preprocess import cropsrc_read_path
 from md_merge._shapes import find_shape, not_found_reason
@@ -166,7 +166,8 @@ def run(args: argparse.Namespace) -> int:
         if pdf_val:
             pdf_path = resolve_cropsrc_path(str(pdf_val), yaml_path, workdir)
         else:
-            pdf_path = auto_cropsrc_pdf_path(str(pptx_val), output_section, yaml_path, workdir)
+            pdf_path = auto_cropsrc_pdf_path(
+                str(pptx_val), output_section, yaml_path, workdir, croppdfdir_value(recipe))
             logging.debug("%s.pdf: 自動生成 %s", label, pdf_path)
 
         if not pptx_path.exists():

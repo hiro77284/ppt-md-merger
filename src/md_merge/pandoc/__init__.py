@@ -44,6 +44,9 @@ _TYPST_DEFAULT_DEFAULTS = "report_base_defaults.yaml"
 # PDF（typst）で常に適用する同梱フィルタ（画像を resource-path から探して .typ 相対にする）。
 _TYPST_IMAGES_FILTER = "typst-images.lua"
 
+# 巻末索引の印を処理する同梱フィルタ（全形式で常に適用。docs/design_book_index.md）。
+_BOOKINDEX_FILTER = "bookindex.lua"
+
 # 同梱テンプレート（表紙を名前だけ書いたときのフォールバック先など）。
 _BUILTIN_TEMPLATES_DIR = Path(__file__).parent.parent / "templates"
 
@@ -317,12 +320,19 @@ def run(args: argparse.Namespace) -> int:
     stripped_text, attr_count = join_image_attributes(stripped_text)
     if attr_count:
         logging.info("画像参照と属性の間の空白を %d 件詰めて pandoc に渡します: %s", attr_count, rendered_path)
+    # 巻末索引: 単独行の {{printindex}} を索引ページ（bookindexcollect の索引データから）に置き換える
+    stripped_text, index_count = _expand_bookindex(
+        stripped_text, recipe, yaml_path, workdir, typst_mode, pandoc_format,
+    )
     pandoc_stdin: str | None = None
-    if fm_count or attr_count:
+    if fm_count or attr_count or index_count:
         pandoc_stdin = stripped_text
         cmd = ["pandoc", "-o", str(typ_path if typst_mode else pdf_path)]
     else:
         cmd = ["pandoc", str(rendered_path), "-o", str(typ_path if typst_mode else pdf_path)]
+    # 索引の印（[語]{.index} / {{idx:}}）は .term などほかの span より先に処理する必要があるので、
+    # defaults の filters より前（-d より前）に渡す
+    cmd += ["-L", str(_BUILTIN_FILTERS_DIR / _BOOKINDEX_FILTER)]
     for _dp in final_defaults:
         cmd += ["-d", str(_dp)]
     for fp in filter_paths:
@@ -385,6 +395,56 @@ def run(args: argparse.Namespace) -> int:
 
 
 # ── helpers ────────────────────────────────────────────────────────────────
+
+
+def _expand_bookindex(
+    text: str,
+    recipe: dict,
+    yaml_path: Path,
+    workdir: "Path | None",
+    typst_mode: bool,
+    pandoc_format: str,
+) -> "tuple[str, int]":
+    """単独行の ``{{printindex}}`` を索引ページに置き換える（置き換えた数も返す）。
+
+    PDF（typst）は ``sem-bookindex`` の呼び出し、HTML は ``bookindex.html: sections`` の
+    ときだけ語 → 節番号の一覧、それ以外は削除。索引データは bookindexcollect が書いた
+    ``output.bookindexfilename`` を読む。
+    """
+    from md_merge._bookindex import (
+        PRINTINDEX_RE,
+        bookindex_settings,
+        expand_printindex,
+        html_index_block,
+        load_bookindex,
+        typst_index_block,
+    )
+    from md_merge.bookindexcollect import resolve_bookindex_path
+
+    if not any(PRINTINDEX_RE.match(line) for line in text.splitlines()):
+        return text, 0
+    settings = bookindex_settings(recipe)
+    path = resolve_bookindex_path(recipe, yaml_path, workdir)
+    terms = load_bookindex(path) if path is not None else None
+    if not terms:
+        logging.warning(
+            "[bookindex] 索引データがありません（%s）。{{printindex}} は空にします"
+            "（印が無いか、bookindexcollect を実行していません）", path,
+        )
+        return expand_printindex(text, "")
+    if typst_mode:
+        return expand_printindex(text, typst_index_block(terms, settings))
+    if pandoc_format == "html" and settings["html"] == "sections":
+        id_map: dict = {}
+        resolved_path = resolve_out_file(recipe, "idresolvedfilename", yaml_path, workdir)
+        if resolved_path is not None and resolved_path.exists():
+            data = yaml.safe_load(resolved_path.read_text(encoding="utf-8")) or {}
+            id_map = {e["full_id"]: e for e in (data.get("entries") or []) if isinstance(e, dict) and "full_id" in e}
+        else:
+            logging.warning("[bookindex] ID 解決結果（%s）が無いので、節番号の代わりに ID を出します", resolved_path)
+        return expand_printindex(text, html_index_block(terms, settings, id_map))
+    return expand_printindex(text, "")
+
 
 
 def _write_document_vars(code: str, out_dir: Path) -> Path:

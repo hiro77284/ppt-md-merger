@@ -4,7 +4,7 @@ import argparse
 import logging
 from pathlib import Path
 
-from md_merge._cropsrc import auto_cropsrc_pdf_path, cropsrc_entries, resolve_cropsrc_path
+from md_merge._cropsrc import auto_cropsrc_pdf_path, cropsrc_entries, croppdfdir_value, resolve_cropsrc_path
 from md_merge._output import EXIT_BAD_INPUT, EXIT_FAILURE, EXIT_NOT_FOUND, EXIT_OK, emit, setup_logging
 from md_merge._preprocess import cropsrc_read_path
 from md_merge.merge._recipe import load_yaml, resolve_input_path, resolve_workdir, setup_recipe_file_logging
@@ -88,7 +88,8 @@ def run(args: argparse.Namespace) -> int:
         if pdf_val:
             pdf_path = resolve_cropsrc_path(str(pdf_val), yaml_path, workdir)
         else:
-            pdf_path = auto_cropsrc_pdf_path(str(pptx_val), output_section, yaml_path, workdir)
+            pdf_path = auto_cropsrc_pdf_path(
+                str(pptx_val), output_section, yaml_path, workdir, croppdfdir_value(recipe))
             logging.debug("%s.pdf: 自動生成 %s", label, pdf_path)
 
         # --preprocess: convert the preprocessed copy instead of the original.

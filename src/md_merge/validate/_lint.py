@@ -9,6 +9,7 @@
 - 入れ子が深すぎる ``{{#if}}``（3 段以上）と ``group``（2 段以上）
 - 形式が崩れた ``{{#id:...}}``（TYPE:PART:LOCAL の 3 部がそろっていない等）
 - 番号マーカー（``{{nolabel}}`` / ``{{noref}}`` / ``{{nonum}}``）の置き場所・組み合わせの誤り
+- 別名 ``{{alias:名前}}`` の置き場所（#id 行以外）と名前の誤り
 - 同じ ``when:`` を続けて何度も書いている箇所（group にまとめる提案。info）
 
 ファイルが見つからない（まだ生成していない等）ものは飛ばす。
@@ -26,6 +27,7 @@ from pathlib import Path
 from md_merge._condblock import _RE_ELSE, _RE_ENDIF, _RE_EXPR, _RE_FENCE, _RE_IF, eval_condition
 from md_merge._conditions import WHEN_KEY, _as_list, iter_whens
 from md_merge._idmarker import find_malformed_id_markers
+from md_merge._idref import ALIAS_MARK_RE, alias_name_error
 from md_merge._noref import NOREF_BEGIN, NOREF_BEGIN_RE, NOREF_END, NOREF_END_RE
 from md_merge._params import PARAMS_KEY, param_domain
 from md_merge._procedure import GROUP_KEY, INHERITED_WHEN_KEY
@@ -191,6 +193,12 @@ def _scan_source(src: Source, refs: list[_Ref], result: LintResult) -> None:
                 f"{where}: {marker} の形式が不正です（{reason}）。"
                 "{{#id:TYPE:PART:LOCAL}} の形で書かないと ID として登録されません"
             )
+
+        for name in ALIAS_MARK_RE.findall(raw):
+            if not _ID_RE.search(raw):
+                result.warnings.append(f"{where}: {{{{alias:{name}}}}} は {{{{#id:}}}} と同じ行に書かないと効きません")
+            elif (reason := alias_name_error(name.strip())) is not None:
+                result.warnings.append(f"{where}: {{{{alias:{name}}}}} は別名に使えません（{reason}）")
 
         markers = set(_MARKER_RE.findall(raw))
         if markers and not _ID_RE.search(raw):

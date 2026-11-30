@@ -32,6 +32,7 @@ pptmdmerge merge input.yaml
 
 * `merge`: mdファイルを結合する。当ツールスイートの主目的
 * `idcollect`: 結合済み MD から `{{#id:...}}` マーカーを抽出し、IDインベントリ YAML を生成する
+* `bookindexcollect`: 結合済み MD から巻末索引の印（`[語]{.index}` / `{{idx:}}`）を集め、語ごとに出現した #id ブロックを記した索引データ YAML を生成する
 * `idresolve`: IDインベントリ YAML を読み込み、number と label を付与した ID解決済み YAML を生成する
 * `render`: 結合済み MD に対してタイトル置換・参照置換を行い、render済み MD を生成する
 * `pandoc`: render済み MD を pandoc に渡して PDF（typst）・HTML 等を生成する
@@ -51,6 +52,7 @@ pptmdmerge merge input.yaml
 | `checkgen`         | procedure の insertmd / insertpptx のフィンガープリント（ドリフト検査用データ）を別 YAML に生成する                                                               | yamlファイル | チェック YAML     |
 | `checkverify`      | insertmd の内容をチェック YAML と照合する（merge を行わない）。大きな変化があれば終了コード 1                                                                          | yamlファイル | （なし。検査結果のみ）   |
 | `idcollect`        | 結合済み MD から ID マーカーを抽出してインベントリ YAML を生成する                                                                                            | yamlファイル | インベントリ YAML   |
+| `bookindexcollect` | 結合済み MD から巻末索引の印を集め、語 → 出現した #id ブロックの索引データ YAML（`kind: bookindex`）を生成する。印が無ければ書き出さない | yamlファイル | 索引データ YAML |
 | `idresolve`        | IDインベントリ YAML から number / label を付与した ID解決済み YAML を生成する                                                                             | yamlファイル | ID解決済み YAML   |
 | `render`           | 結合済み MD のタイトル・参照を ID解決済みマップで置換して render済み MD を生成する                                                                                     | yamlファイル | render済み MD     |
 | `pandoc`           | render済み MD を pandoc に渡して PDF（typst）・HTML 等を生成する                                                                                            | yamlファイル | PDF / HTML 等 |
@@ -60,12 +62,12 @@ pptmdmerge merge input.yaml
 | `pptyamlexport`    | PPTX スライドのノートの YAML ブロックから図版定義 YAML を出力する（slot / region 座標の `auto` を名前付きシェイプから算出）                                                   | yamlファイル | YAML ファイル群    |
 | `pptpdfexport`     | PowerPoint COM 自動化を使って PPTX を PDF に変換する（Windows 専用）                                                                                 | yamlファイル | PDF ファイル      |
 | `pptdeletecsl`     | 既存 pptx（マージ後ファイル）に対して `#CSL#` の処理だけを単独で行う。入力のみ **pptx を CLI で直接指定** する                                                              | pptxファイル | pptxファイル      |
-| `ppt_to_pdf`       | pptpdfexport → pptimgexport → pptmdexport → merge → idcollect → idresolve → render → pandoc を順に連続実行する                             | yamlファイル | PDF 等         |
+| `ppt_to_pdf`       | pptpdfexport → pptimgexport → pptmdexport → merge → idcollect → bookindexcollect → idresolve → render → pandoc を順に連続実行する                             | yamlファイル | PDF 等         |
 | `puremd`           | render済み MD から LaTeX 等の raw ブロックを除去して純粋な MD を生成する                                                                                     | yamlファイル | MD ファイル       |
 | `githubmd`         | puremd 処理済み MD を GitHub 表示用 MD に変換する（画像の width / height 属性を `<img>` タグへ変換、`blockindent` / `largefontblock` のラベル行を除去）                                                       | yamlファイル | MD ファイル       |
 | `transfer`         | render 済み MD と画像を静的サイト生成用の dataentry 入力ディレクトリにコピーする                                                                                 | yamlファイル | MD・画像ファイル     |
 | `notecomexport`    | puremd 処理済み MD（frontmatter ＋ GFM）を note.com 投稿用 YAML（ブロック列）に変換する。投入は `tools/notecom_autopilot.py`                                   | yamlファイル | YAML ファイル     |
-| `crop_to_pdf`      | crop → merge → idcollect → idresolve → render → pandoc を順に連続実行する                                                                    | yamlファイル | PDF 等         |
+| `crop_to_pdf`      | crop → merge → idcollect → bookindexcollect → idresolve → render → pandoc を順に連続実行する                                                                    | yamlファイル | PDF 等         |
 | `ppt_to_transfer`  | pptpdfexport → pptimgexport → pptmdexport → merge → idcollect → idresolve → render → puremd → transfer を順に連続実行する                    | yamlファイル | MD・画像ファイル     |
 | `ppt_to_puremd`    | `ppt_to_transfer` から末尾の transfer を除いた版。pptpdfexport → … → render → puremd まで実行し、puremd 処理済み MD を成果物として残す                            | yamlファイル | MD・画像ファイル     |
 | `ppt_to_githubmd`  | `ppt_to_puremd` の末尾に githubmd を足した版。pptpdfexport → … → render → puremd → githubmd を連続実行し、GitHub 表示用 MD を成果物として残す。`--transfer` で末尾に transfer を追加（`ppt_to_puremd` も同様） | yamlファイル | MD・画像ファイル     |
@@ -346,6 +348,7 @@ output:
 | `output.mdfilename` | `work_<base>_merged.md` | `work_target_merged.md` |
 | `output.idcollectfilename` | `work_<base>_idcollect.yaml` | `work_target_idcollect.yaml` |
 | `output.idresolvedfilename` | `work_<base>_idresolve.yaml` | `work_target_idresolve.yaml` |
+| `output.bookindexfilename` | `<base>_bookindex.yaml` | `target_bookindex.yaml` |
 | `output.renderedfilename` | `<base>_rendered.md` | `target_rendered.md` |
 | `output.pdffilename` | `<base>.pdf` | `target.pdf` |
 | `output.htmlfilename` | `<base>.html` | `target.html` |
@@ -379,7 +382,7 @@ sample.yaml → sample_merge.md
 
 | 分冊 | 収録サブコマンド |
 |---|---|
-| [spec/md_pipeline.md](spec/md_pipeline.md) | [merge](spec/md_pipeline.md#merge) / [idcollect](spec/md_pipeline.md#idcollect) / [idresolve](spec/md_pipeline.md#idresolve) / [render](spec/md_pipeline.md#render) |
+| [spec/md_pipeline.md](spec/md_pipeline.md) | [merge](spec/md_pipeline.md#merge) / [idcollect](spec/md_pipeline.md#idcollect) / [bookindexcollect](spec/md_pipeline.md#bookindexcollect) / [idresolve](spec/md_pipeline.md#idresolve) / [render](spec/md_pipeline.md#render) |
 | [spec/output_formats.md](spec/output_formats.md) | [pandoc](spec/output_formats.md#pandoc) / [puremd](spec/output_formats.md#puremd) / [githubmd](spec/output_formats.md#githubmd) / [表紙](spec/output_formats.md#表紙cover-md--htmlcover) / [transfer](spec/output_formats.md#transfer) / [notecomexport](spec/output_formats.md#notecomexport) |
 | [spec/pptx.md](spec/pptx.md) | [pptmerge](spec/pptx.md#pptmerge) / [pptimgexport](spec/pptx.md#pptimgexport) / [pptmdexport](spec/pptx.md#pptmdexport) / [pptyamlexport](spec/pptx.md#pptyamlexport) / [pptpdfexport](spec/pptx.md#pptpdfexport) / [pptdeletecsl](spec/pptx.md#pptdeletecsl) |
 | [spec/pipelines.md](spec/pipelines.md) | [crop_to_pdf](spec/pipelines.md#crop_to_pdf) / [ppt_to_pdf](spec/pipelines.md#ppt_to_pdf) / [ppt_to_transfer](spec/pipelines.md#ppt_to_transfer) / [ppt_to_puremd](spec/pipelines.md#ppt_to_puremd) / [ppt_to_githubmd](spec/pipelines.md#ppt_to_githubmd) / [ppt_to_notecom](spec/pipelines.md#ppt_to_notecom) / [ppt_build](spec/pipelines.md#ppt_build) |
@@ -478,7 +481,7 @@ md_merge/
 ├── docs/
 │   ├── md_merge_spec.md            # ツール仕様書（共通仕様 ＋ 分冊への索引）
 │   ├── spec/                       # サブコマンド詳細仕様（§7 の分冊）
-│   │   ├── md_pipeline.md          #   merge / idcollect / idresolve / render
+│   │   ├── md_pipeline.md          #   merge / idcollect / bookindexcollect / idresolve / render
 │   │   ├── output_formats.md       #   pandoc / puremd / 表紙 / transfer / notecomexport
 │   │   ├── pptx.md                 #   pptmerge / pptimgexport / pptmdexport / pptyamlexport / pptpdfexport
 │   │   ├── pipelines.md            #   crop_to_pdf / ppt_to_pdf / ppt_to_transfer / ppt_to_puremd / ppt_to_githubmd / ppt_to_notecom / ppt_build

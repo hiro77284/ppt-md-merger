@@ -1,10 +1,12 @@
 import logging
 import re
 
+from md_merge._bookindex import strip_marks as strip_bookindex_marks
+from md_merge._idref import ALIAS_MARK_RE, REF_RE, lookup_ref
 from md_merge._noref import MARKER, PROTECTED, classify_lines
 
 _ID_RE = re.compile(r'\{\{#id:([^:}]+):([^:}]+):([^}]+)\}\}')
-_REF_RE = re.compile(r'\{\{(num|title|label|rawtitle):([^:}]+:[^:}]+:[^}]+)\}\}')
+_REF_RE = REF_RE
 _VAR_RE = re.compile(r'\{\{v:([A-Za-z0-9_]+)\}\}')
 _HEADING_RE = re.compile(r'^(#{1,3})\s+(.*)')
 _NOLABEL_RE = re.compile(r'\s*\{\{nolabel\}\}')
@@ -67,6 +69,7 @@ def render_content(
             comment_line = _NOLABEL_RE.sub("", comment_line)
             comment_line = _NOREF_RE.sub("", comment_line)
             comment_line = _NONUM_RE.sub("", comment_line)
+            comment_line = ALIAS_MARK_RE.sub("", comment_line)
             if not noref:
                 comment_line = _resolve_refs(comment_line, resolved_map)
                 comment_line = _resolve_vars(comment_line, vars_map)
@@ -167,7 +170,8 @@ def _render_sectionlist(chapter_full_id: str, entries_in_order: list[dict]) -> s
     lines: list[str] = []
     for e in _sections_for_chapter(entries_in_order, chapter_full_id):
         text = e.get("label") or e.get("title") or ""
-        lines.append(f"- {text}")
+        # 見出しに書いた索引の印は一覧に写さない（写すと一覧の場所も索引に載る）
+        lines.append(f"- {strip_bookindex_marks(text)}")
     return "\n".join(lines)
 
 
@@ -247,24 +251,26 @@ def _resolve_vars(line: str, vars_map: dict[str, str] | None) -> str:
 
 
 def _resolve_refs(line: str, resolved_map: dict[str, dict]) -> str:
-    """Replace {{num:}}, {{title:}}, {{label:}}, {{rawtitle:}} references by FULL_ID."""
+    """Replace {{num:}}, {{title:}}, {{label:}}, {{rawtitle:}} references by FULL_ID or @alias."""
     def replace(m: re.Match) -> str:
         ref_type, full_id = m.group(1), m.group(2)
-        entry = resolved_map.get(full_id)
+        entry = lookup_ref(resolved_map, full_id)
         if entry is None:
             logging.warning(
                 "No resolved entry for reference {{%s:%s}} — left as-is",
                 ref_type, full_id,
             )
             return m.group(0)
+        # 見出しに書いた索引の印（[語]{.index} / {{idx:}}）は参照先に写さない
+        # （写すと参照した場所も索引に載ってしまう）
         if ref_type == "num":
             return entry.get("number", "")
         if ref_type == "title":
-            return entry.get("title", "")
+            return strip_bookindex_marks(entry.get("title", ""))
         if ref_type == "rawtitle":
-            return entry.get("rawtitle", "")
+            return strip_bookindex_marks(entry.get("rawtitle", ""))
         if ref_type == "label":
-            return entry.get("label", "")
+            return strip_bookindex_marks(entry.get("label", ""))
         return m.group(0)
 
     return _REF_RE.sub(replace, line)
