@@ -147,7 +147,7 @@ class TestValueCheck(unittest.TestCase):
                              "procedure": [{"operation": "insertpptx", "pptxfilename": "a.pptx", "chapter": "x"}]})
         self.assertTrue(any("chapter の値が不正" in m for m in w))
         w = validate_recipe({**base, "procedure": [{"operation": "insertpptx", "pptxfilename": "a.pptx", "chapter": "+"}]})
-        self.assertTrue(any("chapter_section のときだけ" in m for m in w))
+        self.assertTrue(any("chapter_section / section のときだけ" in m for m in w))
         w = validate_recipe({**base, "indexer": {"pptxnumbering": "chapt_section"},
                              "procedure": [{"operation": "insertpptx", "pptxfilename": "a.pptx", "chapter": "+"}]})
         self.assertFalse([m for m in w if "procedure[0]" in m])

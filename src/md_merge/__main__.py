@@ -56,7 +56,14 @@ def _make_common_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--keep-work", action="store_true", dest="keep_work",
-        help="Retain work_ intermediate files after completion (only effective for ppt_build / ppt_to_pdf / ppt_to_transfer / ppt_to_puremd / ppt_to_githubmd / ppt_to_notecom; ignored with a warning elsewhere)",
+        help="Retain work_ intermediate files after completion (only effective for ppt_build / ppt_to_pdf / ppt_to_transfer / ppt_to_puremd / ppt_to_githubmd / ppt_to_notecom; ignored with a warning elsewhere). "
+             "Does not keep --preprocess copies (use --keep-preprocessed)",
+    )
+    p.add_argument(
+        "--keep-preprocessed", action="store_true", dest="keep_preprocessed",
+        help="Keep the --preprocess copies (<stem>_preprocessed.pptx in output.preprocessdir, else outputdir) "
+             "after the run; by default they are deleted at the end even with --keep-work, on failure too "
+             "(effective for pptmerge / ppt_build / ppt_to_*; ignored with a warning elsewhere)",
     )
     p.add_argument(
         "--yes-clear-dir", action="store_true", dest="yes_clear_dir",
@@ -224,9 +231,9 @@ def _make_parser() -> argparse.ArgumentParser:
     pptmerge.add_argument("--rebuild", action="store_true", help="Rebuild even when the merged pptx is newer than every input (ignore incremental timestamp skip)")
     pptmerge.add_argument("--deletecsl", choices=["on", "off"], dest="delete_csl", metavar="on|off", help="結合済み pptx の CSL 処理: on=#CSL# を含むスライドを削除 / off=マーカー文字列のみ除去（recipe indexer.deletecsl を上書き）。個別 pptx には影響しない")
     pptmerge.add_argument("--deletecsp", choices=["on", "off"], dest="delete_csp", metavar="on|off", help="Delete shapes containing #CSP# marker (overrides recipe indexer.deletecsp)")
-    pptmerge.add_argument("--pptxnumbering", choices=["no", "chapter_section", "chapt_section", "idresolve"], dest="pptxnumbering", help="Numbering algorithm (overrides recipe indexer.pptxnumbering)")
+    pptmerge.add_argument("--pptxnumbering", choices=["no", "chapter_section", "chapt_section", "section", "idresolve"], dest="pptxnumbering", help="Numbering algorithm (overrides recipe indexer.pptxnumbering)")
     pptmerge.add_argument("--no-check", action="store_true", dest="no_check", help="Skip insertpptx content drift check even when a check file exists")
-    pptmerge.add_argument("--preprocess", action="store_true", help="Preprocess each procedure insertpptx source pptx (single-file pptmerge, slides:all) and merge the preprocessed copies. 一般マーカー処理（--deletecsp 等）と recipe vars のみ適用し #CSL# は残す。Deleted after merge unless --keep-work")
+    pptmerge.add_argument("--preprocess", action="store_true", help="Preprocess each procedure insertpptx source pptx (single-file pptmerge, slides:all) and merge the preprocessed copies. 一般マーカー処理（--deletecsp 等）と recipe vars のみ適用し #CSL# は残す。Deleted when the command ends (also on failure, even with --keep-work) unless --keep-preprocessed")
 
     # ── crop ───────────────────────────────────────────────────────────────
     crop = sub.add_parser(
@@ -313,7 +320,7 @@ def _make_parser() -> argparse.ArgumentParser:
     p2p = sub.add_parser(
         "ppt_to_pdf",
         parents=[common],
-        help="Run pptimgexport → pptmdexport → merge → idcollect → bookindexcollect → idresolve → render → pandoc in sequence",
+        help="Run pptpdfexport → pptimgexport → pptmdexport → merge → idcollect → bookindexcollect → idresolve → render → pandoc in sequence",
     )
     p2p.add_argument("input", nargs="?", metavar="INPUT", help="Input YAML file")
     p2p.add_argument("--workdir", "-w", metavar="DIR", help="Base directory for relative paths")
@@ -389,7 +396,7 @@ def _make_parser() -> argparse.ArgumentParser:
     pb.add_argument("--deletecsl", nargs="?", const="on", choices=["on", "off"], default=None, dest="delete_csl", metavar="[on|off]", help="--pptx の pptmerge にだけ効く: 結合済み pptx の CSL 処理 on=#CSL# スライド削除 / off=マーカー文字列のみ除去（recipe indexer.deletecsl を上書き）。--pptx なしでは無視して警告する")
     pb.add_argument("--deletecsp", nargs="?", const="on", choices=["on", "off"], default=None, dest="delete_csp", metavar="[on|off]", help="Delete shapes containing #CSP#. Bare flag = on; 'off' forces off; omitted = recipe indexer.deletecsp. Effective with --preprocess and/or --pptx (applied to the merged pptx)")
     pb.add_argument("--no-check", action="store_true", dest="no_check", help="Skip the pre-merge insertmd drift check (no confirmation prompt); with --pptx, also the insertpptx drift check")
-    pb.add_argument("--pptxnumbering", choices=["no", "chapter_section", "chapt_section", "idresolve"], dest="pptxnumbering", help="--pptx の pptmerge の番号付け方法（recipe indexer.pptxnumbering を上書き）。--pptx なしでは無視して警告する")
+    pb.add_argument("--pptxnumbering", choices=["no", "chapter_section", "chapt_section", "section", "idresolve"], dest="pptxnumbering", help="--pptx の pptmerge の番号付け方法（recipe indexer.pptxnumbering を上書き）。--pptx なしでは無視して警告する")
     pb_out = pb.add_argument_group("outputs (no MD output = stop after render, rendered MD is the deliverable)")
     pb_out.add_argument("--pdf", action="store_true", help="PDF via pandoc (output.pdffilename), like ppt_to_pdf")
     pb_out.add_argument("--puremd", action="store_true", help="puremd MD (output.puremdfilename), like ppt_to_puremd")
@@ -511,6 +518,8 @@ def _make_parser() -> argparse.ArgumentParser:
 
 # Subcommands that actually honor --keep-work; others accept it but ignore with a warning.
 _KEEP_WORK_SUBCOMMANDS = {"ppt_build", "ppt_to_pdf", "ppt_to_transfer", "ppt_to_puremd", "ppt_to_githubmd", "ppt_to_notecom"}
+# Subcommands that have --preprocess (and so honor --keep-preprocessed).
+_KEEP_PREPROCESSED_SUBCOMMANDS = _KEEP_WORK_SUBCOMMANDS | {"pptmerge"}
 # Subcommands that run merge (and so clear-dir-before-merge); --yes-clear-dir is ignored elsewhere.
 _YES_CLEAR_DIR_SUBCOMMANDS = _KEEP_WORK_SUBCOMMANDS | {"merge", "crop_to_pdf"}
 
@@ -527,6 +536,14 @@ def main() -> None:
         setup_logging(getattr(args, "log_level", "info"))
         logging.warning(
             "--keep-work は %s では効果がありません。無視して続行します。", args.subcommand
+        )
+
+    if getattr(args, "keep_preprocessed", False) and args.subcommand not in _KEEP_PREPROCESSED_SUBCOMMANDS:
+        import logging
+        from md_merge._output import setup_logging
+        setup_logging(getattr(args, "log_level", "info"))
+        logging.warning(
+            "--keep-preprocessed は %s では効果がありません（--preprocess がない）。無視して続行します。", args.subcommand
         )
 
     if getattr(args, "yes_clear_dir", False) and args.subcommand not in _YES_CLEAR_DIR_SUBCOMMANDS:

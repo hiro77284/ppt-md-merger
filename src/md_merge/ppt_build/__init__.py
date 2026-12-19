@@ -85,6 +85,7 @@ def run_pptx_step(args: argparse.Namespace) -> int:
       turns args.no_check on to stop the merge step re-running the insertmd check)
     - pptmerge's own --preprocess copies are added to the pipeline's override map
       so the pipeline cleanup still sees the cropsrc copies it made
+    - pptmerge's own cleanup is deferred to the pipeline's end-of-run cleanup
     """
     from md_merge._preprocess import _OVERRIDE_ATTR
 
@@ -93,9 +94,12 @@ def run_pptx_step(args: argparse.Namespace) -> int:
     saved_override = dict(getattr(args, _OVERRIDE_ATTR, None) or {})
     args.condition_command = PPTX_COMMAND
     args.no_check = getattr(args, "pptx_no_check", saved_no_check)
+    # 前処理済み pptx の削除はパイプラインの最後にまとめて行う
+    args.preprocess_cleanup_deferred = True
     try:
         return run_pptmerge(args)
     finally:
+        args.preprocess_cleanup_deferred = False
         args.condition_command = saved_cmd
         args.no_check = saved_no_check
         merged = dict(getattr(args, _OVERRIDE_ATTR, None) or {})

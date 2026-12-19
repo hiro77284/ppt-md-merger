@@ -153,6 +153,8 @@ def _get_yaml_constants() -> dict[str, str]:
             "__DATE__":     now.strftime("%Y-%m-%d"),
             "__TIME__":     now.strftime("%H:%M:%S"),
             "__DATETIME__": now.strftime("%Y-%m-%dT%H:%M:%S"),
+            # ファイル名向け（Windows で使えない ':' を含まない）
+            "__TIMESTAMP__": now.strftime("%Y%m%d_%H%M%S"),
         }
     return _SESSION_CONSTANTS
 

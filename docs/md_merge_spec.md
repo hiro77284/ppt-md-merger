@@ -67,6 +67,7 @@ pptmdmerge merge input.yaml
 | `githubmd`         | puremd 処理済み MD を GitHub 表示用 MD に変換する（画像の width / height 属性を `<img>` タグへ変換、`blockindent` / `largefontblock` のラベル行を除去）                                                       | yamlファイル | MD ファイル       |
 | `transfer`         | render 済み MD と画像を静的サイト生成用の dataentry 入力ディレクトリにコピーする                                                                                 | yamlファイル | MD・画像ファイル     |
 | `notecomexport`    | puremd 処理済み MD（frontmatter ＋ GFM）を note.com 投稿用 YAML（ブロック列）に変換する。投入は `tools/notecom_autopilot.py`                                   | yamlファイル | YAML ファイル     |
+| `crop`             | ファイル名末尾の `__{L}_{T}_{R}_{B}`（%）で指定した範囲を画像から切り抜き、同じディレクトリに RANGE を除いた名前で書き出す | yamlファイル | 画像ファイル |
 | `crop_to_pdf`      | crop → merge → idcollect → bookindexcollect → idresolve → render → pandoc を順に連続実行する                                                                    | yamlファイル | PDF 等         |
 | `ppt_to_transfer`  | pptpdfexport → pptimgexport → pptmdexport → merge → idcollect → idresolve → render → puremd → transfer を順に連続実行する                    | yamlファイル | MD・画像ファイル     |
 | `ppt_to_puremd`    | `ppt_to_transfer` から末尾の transfer を除いた版。pptpdfexport → … → render → puremd まで実行し、puremd 処理済み MD を成果物として残す                            | yamlファイル | MD・画像ファイル     |
@@ -154,18 +155,20 @@ YAML パース前に（旧書式の `!include` は展開後に）、以下の `_
 | `__DATE__` | 実行日（`YYYY-MM-DD`） | `2026-06-06` |
 | `__TIME__` | 実行時刻（`HH:MM:SS`） | `14:32:05` |
 | `__DATETIME__` | 実行日時（`YYYY-MM-DDThh:mm:ss`） | `2026-06-06T14:32:05` |
+| `__TIMESTAMP__` | 実行日時のファイル名向け表記（`YYYYMMDD_hhmmss`） | `20260606_143205` |
 
 ```yaml
 log:
-  filename: pptmerge___DATE__.log       # → pptmerge_2026-06-06.log
+  filename: log___TIMESTAMP__.txt       # → log_20260606_143205.txt
 output:
-  pdffilename: doc___DATETIME__.pdf     # → doc_2026-06-06T14:32:05.pdf
+  pdffilename: doc___DATE__.pdf         # → doc_2026-06-06.pdf
   outputdir: out___DATE__               # → out_2026-06-06
 ```
 
 ### 仕様
 
-- 同一プロセス実行内では全サブコマンドで同一のタイムスタンプを使用する（セッションキャッシュ）
+- 値は処理開始時（最初にレシピを読み込んだ時点）の日時。同一プロセス実行内では全サブコマンドで同一のタイムスタンプを使用する（セッションキャッシュ）。`ppt_build` などのパイプラインでも 1 回の実行のログは 1 つのファイルにまとまる
+- `__TIME__` / `__DATETIME__` は `:` を含むため Windows ではファイル名・ディレクトリ名に使えない。日時をファイル名に入れるときは `__TIMESTAMP__` を使う
 - YAML 値・キー・コメントを問わずテキスト全体に適用される
 - `_include` で読み込まれたファイル内の定数も同様に置換される（読み込み元の `_constants` も効く）
 - 値に改行を含む定数は、その定数だけが書かれた行（後ろにコメントがあってもよい）全体を複数行に置換する。元の行の字下げを各行の先頭に付ける
@@ -385,7 +388,7 @@ sample.yaml → sample_merge.md
 | [spec/md_pipeline.md](spec/md_pipeline.md) | [merge](spec/md_pipeline.md#merge) / [idcollect](spec/md_pipeline.md#idcollect) / [bookindexcollect](spec/md_pipeline.md#bookindexcollect) / [idresolve](spec/md_pipeline.md#idresolve) / [render](spec/md_pipeline.md#render) |
 | [spec/output_formats.md](spec/output_formats.md) | [pandoc](spec/output_formats.md#pandoc) / [puremd](spec/output_formats.md#puremd) / [githubmd](spec/output_formats.md#githubmd) / [表紙](spec/output_formats.md#表紙cover-md--htmlcover) / [transfer](spec/output_formats.md#transfer) / [notecomexport](spec/output_formats.md#notecomexport) |
 | [spec/pptx.md](spec/pptx.md) | [pptmerge](spec/pptx.md#pptmerge) / [pptimgexport](spec/pptx.md#pptimgexport) / [pptmdexport](spec/pptx.md#pptmdexport) / [pptyamlexport](spec/pptx.md#pptyamlexport) / [pptpdfexport](spec/pptx.md#pptpdfexport) / [pptdeletecsl](spec/pptx.md#pptdeletecsl) |
-| [spec/pipelines.md](spec/pipelines.md) | [crop_to_pdf](spec/pipelines.md#crop_to_pdf) / [ppt_to_pdf](spec/pipelines.md#ppt_to_pdf) / [ppt_to_transfer](spec/pipelines.md#ppt_to_transfer) / [ppt_to_puremd](spec/pipelines.md#ppt_to_puremd) / [ppt_to_githubmd](spec/pipelines.md#ppt_to_githubmd) / [ppt_to_notecom](spec/pipelines.md#ppt_to_notecom) / [ppt_build](spec/pipelines.md#ppt_build) |
+| [spec/pipelines.md](spec/pipelines.md) | [crop](spec/pipelines.md#crop) / [crop_to_pdf](spec/pipelines.md#crop_to_pdf) / [ppt_to_pdf](spec/pipelines.md#ppt_to_pdf) / [ppt_to_transfer](spec/pipelines.md#ppt_to_transfer) / [ppt_to_puremd](spec/pipelines.md#ppt_to_puremd) / [ppt_to_githubmd](spec/pipelines.md#ppt_to_githubmd) / [ppt_to_notecom](spec/pipelines.md#ppt_to_notecom) / [ppt_build](spec/pipelines.md#ppt_build) |
 | [spec/validation.md](spec/validation.md) | [checkgen](spec/validation.md#checkgen) / [checkverify](spec/validation.md#checkverify) / [validate](spec/validation.md#validate) / [explain](spec/validation.md#explain) |
 
 レシピ YAML の全キー一覧は [recipe_key_reference.md](recipe_key_reference.md) を正典とする。分冊側は各キーの**挙動**を記述し、キーの網羅列挙は行わない。
@@ -484,7 +487,7 @@ md_merge/
 │   │   ├── md_pipeline.md          #   merge / idcollect / bookindexcollect / idresolve / render
 │   │   ├── output_formats.md       #   pandoc / puremd / 表紙 / transfer / notecomexport
 │   │   ├── pptx.md                 #   pptmerge / pptimgexport / pptmdexport / pptyamlexport / pptpdfexport
-│   │   ├── pipelines.md            #   crop_to_pdf / ppt_to_pdf / ppt_to_transfer / ppt_to_puremd / ppt_to_githubmd / ppt_to_notecom / ppt_build
+│   │   ├── pipelines.md            #   crop / crop_to_pdf / ppt_to_pdf / ppt_to_transfer / ppt_to_puremd / ppt_to_githubmd / ppt_to_notecom / ppt_build
 │   │   └── validation.md           #   checkgen / checkverify / validate / explain
 │   ├── md_pptx_merge_spec.yaml     # レシピ YAML スキーマ仕様
 │   ├── md_inventory_spec.yaml      # インベントリ YAML スキーマ仕様

@@ -188,10 +188,10 @@ indent=6em で深く字下げしています。
 | `#CSP#` | 一般 | `deletecsp: true` のときそのシェイプを削除 | 同上 |
 | `#TEMP#` / `#MEMO#` | 一般 | そのシェイプを**常に削除** | 同上 |
 | `#CHAPTER#` | 一般 | チャプタースライド（`pptxnumbering: chapter_section`）。従来の省略記法 `#CHAPT#` も同じ意味で使える | [pptx](spec/pptx.md#タイトル後処理アルゴリズム) |
-| `#SECTION#` | 一般 | セクションスライド（同上） | 同上 |
+| `#SECTION#` | 一般 | セクションスライド（同上）。`pptxnumbering: section` ではここを `1)` として 1 階層の連番を開始 | 同上 |
 | `#SUBSECTION#` | 一般 | サブセクションスライド（同上）。番号 `章.節.小節` を付ける | [pptx](spec/pptx.md#chapter_section-モードの動作詳細) |
-| `#STAY#` | 一般 | 章・節カウンタのインクリメントを抑制（同上） | [pptx](spec/pptx.md#stay-マーカーの動作chapter_section-モード) |
-| `#NONUMBERING#` | 一般 | `chapter_section` の番号付きタイトル書き換えをスキップ（**カウンタは進む**）。マーカー文字列は判定後に除去 | [pptx](spec/pptx.md#nonumbering-マーカーの動作) |
+| `#STAY#` | 一般 | 章・節カウンタのインクリメントを抑制（`chapter_section` / `section`） | [pptx](spec/pptx.md#stay-マーカーの動作chapter_section-モード) |
+| `#NONUMBERING#` | 一般 | `chapter_section` / `section` の番号付きタイトル書き換えをスキップ（**カウンタは進む**）。マーカー文字列は判定後に除去 | [pptx](spec/pptx.md#nonumbering-マーカーの動作) |
 | `#NOREPLACE#` | 一般 | そのスライドのタイトル置換・プレースホルダー置換をスキップ。マーカー文字列は判定後に除去 | [pptx](spec/pptx.md#noreplace-マーカーの動作) |
 
 マーカー名は `indexer.chapter_marker` 等で変更できる（[recipe_key_reference](recipe_key_reference.md)）。
@@ -216,7 +216,7 @@ indent=6em で深く字下げしています。
 | `name[1-END].md` | `procedure` の `insertmd` / `insertmdpages` | 残り全部: 1 から上限（`range-max`、省略時 99）まで数え、存在するファイルだけ挿入。飛ばした番号と見つかった最大番号をログに出す | [md_pipeline](spec/md_pipeline.md#残り全部from-end) |
 | `name[1,2,4-END].md` | `procedure` の `insertmd` / `insertmdpages` | カンマ区切り: 番号・`from-to`・`from-END` を書いた順に展開（重複も除かず挿入し、警告を出す） | [md_pipeline](spec/md_pipeline.md#カンマ区切り124-end) |
 | `slides: 3-END` | `procedure` の `insertpptx` | スライド 3 から最後まで（`1, 4-END` のように混在可）。全スライドは `all` | [pptx](spec/pptx.md#insertpptx-の-slides-指定書式) |
-| `fig__10_20_90_80.png` | crop 対象の画像ファイル名 | 末尾の `__{L}_{T}_{R}_{B}`（各 0〜100）で切り出し範囲を指定 | [pipelines](spec/pipelines.md) |
+| `fig__10_20_90_80.png` | crop 対象の画像ファイル名 | 末尾の `__{L}_{T}_{R}_{B}`（各 0〜100）で切り出し範囲を指定 | [crop](spec/pipelines.md#crop) |
 
 ---
 

@@ -322,6 +322,92 @@ def compute_chapt_section_titles(
     return result
 
 
+def compute_section_only_titles(
+    operations: list[SlideOperation],
+    slide_texts: list[str],
+    config: dict[str, Any] | None,
+) -> list[tuple[int, str]]:
+    """section モード（節だけの 1 階層の連番）のカウンタを進め、書き換え後のタイトルを返す。
+
+    - 章（``#CHAPTER#`` / ``#CHAPT#``、``- chapter:``）と小節（``#SUBSECTION#``、
+      ``- subsection:``）は無視する（マーカー付きスライドも普通のスライドとして数える）。
+    - ``#SECTION#`` のスライドで番号を 1 にして付番を開始する。以降のスライドは 1 ずつ進む。
+      再び ``#SECTION#`` があればそこで 1 に戻る（chapter_section の節マーカーと同じ）。
+    - 付番開始前（最初の ``#SECTION#`` / ``- section:`` / insertpptx の ``section`` より前）の
+      スライドは番号を付けない（表紙など）。
+    - ``#STAY#`` / ``stay: true`` / ``- beginstay`` 〜 ``- endstay`` はカウンタを進めず直前の番号、
+      ``#NONUMBERING#`` / ``nonumbering: true`` はカウンタを進めたうえでタイトルを書き換えない
+      （chapter_section と同じ）。
+    - insertpptx の ``section`` キーはスライド上の ``#SECTION#`` より優先し、値どおりカウンタを
+      動かす（省略・"+" = +1、"+N"、"-"、"-N"、N = その番号）。``chapter`` / ``subsection`` キーは無視。
+
+    書式は ``N<separator>タイトル``（既定 ``1) タイトル``）。
+    """
+    section_count = 0
+    started = False
+    freeze = False
+    result: list[tuple[int, str]] = []
+
+    section_marker = str(_get_indexer_value(config, "section_marker"))
+    stay_marker = str(_get_indexer_value(config, "stay_marker"))
+    separator = str(_get_indexer_value(config, "separator"))
+
+    for operation in operations:
+        if operation.action == "insertslide":
+            slide_body = slide_texts[operation.composedslidenum - 1]
+            item_keys = operation.numbering or {}
+            has_nonumbering = NONUMBERING_MARKER in slide_body or item_keys.get("nonumbering") is True
+            has_sect = bool(section_marker) and section_marker in slide_body
+            has_stay = (bool(stay_marker) and stay_marker in slide_body) or item_keys.get("stay") is True
+            counting = not freeze and not has_stay
+
+            if counting:
+                if "section" in item_keys:
+                    section_count = _apply_index_counter(section_count, item_keys["section"])
+                    started = True
+                elif has_sect:
+                    section_count = 1
+                    started = True
+                elif started:
+                    section_count += 1
+
+            if started and not has_nonumbering:
+                title_disp = operation.slidetitle if operation.slidetitle else "(タイトルなし)"
+                result.append((operation.composedslidenum, f"{section_count}{separator}{title_disp}"))
+
+        elif operation.action == "section":
+            section_count = _apply_index_counter(section_count, operation.value)
+            started = True
+        elif operation.action == "beginstay":
+            freeze = True
+        elif operation.action == "endstay":
+            freeze = False
+        # chapter / subsection 操作は section モードでは無視する
+
+    return result
+
+
+def compute_numbered_titles(
+    operations: list[SlideOperation],
+    slide_texts: list[str],
+    config: dict[str, Any] | None,
+) -> list[tuple[int, str]]:
+    """indexer.pptxnumbering に応じて chapter_section か section の付番を行う。"""
+    if pptxnumbering_mode(config) == "section":
+        return compute_section_only_titles(operations, slide_texts, config)
+    return compute_chapt_section_titles(operations, slide_texts, config)
+
+
+def pptxnumbering_mode(config: dict[str, Any] | None) -> str:
+    """indexer.pptxnumbering を正規化して返す（未指定・False は "no"、chapt_section は chapter_section）。"""
+    raw = (config or {}).get("indexer")
+    value = raw.get("pptxnumbering", "no") if isinstance(raw, dict) else "no"
+    if value is False or value is None:
+        return "no"
+    value = str(value)
+    return "chapter_section" if value == "chapt_section" else value
+
+
 def postprocess_after_merge(
     pptx_path: Path,
     log_file: Path,
@@ -337,7 +423,7 @@ def postprocess_after_merge(
     lines: list[str] = []
     slide_texts = load_slide_all_shape_texts(merged_prs)
 
-    for composedslidenum, newtitle in compute_chapt_section_titles(operations, slide_texts, config):
+    for composedslidenum, newtitle in compute_numbered_titles(operations, slide_texts, config):
         try:
             replace_slide_title(merged_prs, composedslidenum, newtitle)
             slides_modified = True

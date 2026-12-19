@@ -256,7 +256,8 @@ procedure:
       description: insertpptx のこの要素だけで有効な変数
 
     # insertpptx の付属キー chapter / section / subsection（値は上の chapter 操作と同じ形式）と
-    # nonumbering / stay。pptmerge の indexer.pptxnumbering: chapter_section でだけ有効で、
+    # nonumbering / stay。pptmerge の indexer.pptxnumbering: chapter_section でだけ有効で
+    # （section では section / nonumbering / stay だけ有効）、
     # 挿入する各スライドに「そのスライドにマーカーがある」のと同じ扱いで適用する（docs/spec/pptx.md）
     nonumbering:
       type: boolean

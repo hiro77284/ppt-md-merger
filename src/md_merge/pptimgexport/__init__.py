@@ -7,7 +7,7 @@ import sys
 from io import BytesIO
 from pathlib import Path
 
-import fitz  # pymupdf
+import pymupdf
 from PIL import Image
 from pptx import Presentation
 
@@ -46,7 +46,7 @@ def _to_ltrb_float(
 
 
 def _crop_pdf_page(
-    pdf_doc: fitz.Document,
+    pdf_doc: pymupdf.Document,
     page_idx: int,
     l: float, t: float, r: float, b: float,
     dpi: int,
@@ -54,7 +54,7 @@ def _crop_pdf_page(
 ) -> Image.Image:
     page = pdf_doc[page_idx]
     scale = dpi / 72
-    pix = page.get_pixmap(matrix=fitz.Matrix(scale, scale))
+    pix = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale))
     img = Image.open(BytesIO(pix.tobytes("png")))
     return _crop_image(img, l, t, r, b, inset_px)
 
@@ -85,7 +85,7 @@ def _slide_pixel_size(slide_width: int, slide_height: int, dpi: int) -> tuple[in
     PDF 経路と同じピクセル寸法の画像ができる。
     """
     scale = dpi / 72
-    rect = fitz.Rect(0, 0, slide_width / 12700, slide_height / 12700) * fitz.Matrix(scale, scale)
+    rect = pymupdf.Rect(0, 0, slide_width / 12700, slide_height / 12700) * pymupdf.Matrix(scale, scale)
     irect = rect.irect
     return irect.width, irect.height
 
@@ -370,7 +370,7 @@ def run(args: argparse.Namespace) -> int:
 
         # PDF クロップ
         try:
-            pdf_doc = fitz.open(str(pdf_path))
+            pdf_doc = pymupdf.open(str(pdf_path))
         except Exception as e:
             logging.error("PDF ファイルを開けません: %s: %s", pdf_path, e)
             errors += 1

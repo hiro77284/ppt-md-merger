@@ -197,7 +197,7 @@ def validate_config(config: dict[str, Any]) -> None:
             indexer["pptxnumbering"] = "no"
             pptxnumbering = "no"
         # chapter_section が標準記法。chapt_section は従来の省略記法として同じ意味で受け付ける。
-        _VALID_NUMBERING = ("no", "chapter_section", "chapt_section", "idresolve")
+        _VALID_NUMBERING = ("no", "chapter_section", "chapt_section", "section", "idresolve")
         if pptxnumbering is not None and pptxnumbering not in _VALID_NUMBERING:
             raise ConfigError(
                 f"indexer.pptxnumbering は {' / '.join(_VALID_NUMBERING)} です: {pptxnumbering!r}"

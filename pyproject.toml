@@ -1,11 +1,11 @@
 [project]
 name = "pptmdmerge"
-version = "2.1.2"
+version = "2.3.0"
 requires-python = ">=3.11"
 dependencies = [
     "pyyaml>=6.0",
     "Pillow>=10.0",
-    "pymupdf>=1.23",
+    "pymupdf>=1.24.3",
     "python-pptx>=0.6",
     "pywin32>=306; sys_platform == 'win32'",
 ]

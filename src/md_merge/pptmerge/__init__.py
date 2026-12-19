@@ -139,12 +139,23 @@ def run(args: argparse.Namespace) -> int:
     # --preprocess: run each insertpptx source through a single-file pptmerge first,
     # then have the merge read the preprocessed copies (see md_merge._preprocess).
     # Imported lazily to avoid a circular import (_preprocess imports pptmerge._config).
-    if getattr(args, "preprocess", False):
-        from md_merge._preprocess import apply_preprocess_procedure
+    if not getattr(args, "preprocess", False):
+        return _merge_and_postprocess(args, recipe, yaml_path, workdir, force)
+
+    from md_merge._preprocess import apply_preprocess_procedure, cleanup_preprocessed
+    try:
         code = apply_preprocess_procedure(args)
         if code != EXIT_OK:
             return code
+        return _merge_and_postprocess(args, recipe, yaml_path, workdir, force)
+    finally:
+        # 前処理済み pptx は一時ファイル: 成功・失敗とも削除する（--keep-preprocessed で残す）。
+        # ppt_build --pptx の中ではパイプライン側が最後にまとめて削除する。
+        if not getattr(args, "preprocess_cleanup_deferred", False):
+            cleanup_preprocessed(args)
 
+
+def _merge_and_postprocess(args, recipe: dict, yaml_path: Path, workdir, force: bool) -> int:
     try:
         output_path, operations = merge_pptx(
             yaml_path, workdir=workdir, force=force, args=args, config=recipe,
@@ -201,10 +212,6 @@ def run(args: argparse.Namespace) -> int:
     except Exception as e:
         logging.error("Postprocess failed: %s", e)
         return EXIT_FAILURE
-
-    if getattr(args, "preprocess", False) and not getattr(args, "keep_work", False):
-        from md_merge._preprocess import cleanup_preprocessed
-        cleanup_preprocessed(args)
 
     emit(args, "ok", "pptmerge", yaml_path, output_path)
     return EXIT_OK

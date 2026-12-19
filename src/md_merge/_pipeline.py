@@ -87,6 +87,7 @@ def _fill_defaults(args: argparse.Namespace, transfer_source_key: str | None) ->
         ("ppquit",          False),
         ("closepptx",       True),
         ("preprocess",      False),
+        ("keep_preprocessed", False),
         ("delete_csl",      None),
         ("delete_csp",      None),
     ):
@@ -177,10 +178,12 @@ def run_pipeline(
             _step_print(args, command, name, "OK")
     finally:
         logging.getLogger().removeHandler(collector)
+        # 前処理済み pptx は一時ファイル: 成功・失敗とも削除（--keep-work では残らない。
+        # 残すのは --keep-preprocessed のときだけ）
+        cleanup_preprocessed(args)
 
     if not getattr(args, "keep_work", False):
         _cleanup_work_files(args, command, work_file_keys)
-        cleanup_preprocessed(args)
 
     if collector.messages:
         if getattr(args, "json", False):

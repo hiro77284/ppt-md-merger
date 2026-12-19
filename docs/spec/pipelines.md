@@ -1,6 +1,73 @@
-# パイプライン仕様（crop_to_pdf / ppt_to_pdf / ppt_to_transfer / ppt_to_puremd / ppt_to_githubmd / ppt_to_notecom / ppt_build）
+# パイプライン仕様（crop / crop_to_pdf / ppt_to_pdf / ppt_to_transfer / ppt_to_puremd / ppt_to_githubmd / ppt_to_notecom / ppt_build）
 
 > [仕様書トップ](../md_merge_spec.md) — 共通オプション・入力/出力指定・ログ・JSON・dry-run の各仕様はトップを参照。
+
+---
+
+## crop
+
+### 概要
+
+ファイル名の末尾に切り出し範囲（RANGE コード）を書いた画像を探し、その範囲で切り抜いた画像を書き出すサブコマンド。スライド画像の一部だけを図として使いたいときに、画像編集ソフトを使わずファイル名だけで範囲を指定できる。
+
+単体で実行するほか、[crop_to_pdf](#crop_to_pdf) の 1 ステップ目として走る。`ppt_to_pdf` / `ppt_to_*` / `ppt_build` には含まれない。
+
+### 使用例
+
+```
+pptmdmerge crop recipe.yaml
+pptmdmerge crop recipe.yaml --dry-run
+pptmdmerge crop recipe.yaml --force --workdir /path/to/workdir
+```
+
+### オプション
+
+| オプション | 説明 | 必須 |
+| ---------- | ---- | ---- |
+| `INPUT` | レシピ YAML | 必須 |
+| `--workdir`, `-w` | 相対パスの基準ディレクトリ | 任意 |
+| `--force` | 既存の出力ファイルを上書きする（レシピの `output.force` でも可） | 任意 |
+
+その他は共通オプション（`--log-level`, `--dry-run`, `--json`）。
+
+### 対象ファイル
+
+- 探すディレクトリは `source.cropimagedirs`（文字列またはリスト）。相対パスは workdir（未指定ならレシピ YAML のディレクトリ）基準。省略時は workdir そのものを探す。
+- 各ディレクトリの**直下だけ**を見る（サブディレクトリは探さない）。
+- 拡張子が `.png` / `.jpg` / `.jpeg` / `.bmp` / `.tiff` / `.tif` / `.gif` / `.webp`（大文字小文字は問わない）のファイルが対象。
+- 拡張子を除いたファイル名が `__{L}_{T}_{R}_{B}` で終わるものだけを処理する（各値は 1〜3 桁の整数）。
+
+### RANGE コード
+
+`fig__10_20_90_80.png` のように、画像の幅・高さに対する**百分率**で左・上・右・下の位置を書く。
+
+| 値 | 意味 |
+|---|---|
+| `L` | 切り出し範囲の左端（画像幅に対する %） |
+| `T` | 上端（画像高さに対する %） |
+| `R` | 右端（画像幅に対する %） |
+| `B` | 下端（画像高さに対する %） |
+
+- 各値は 0〜100、かつ `L < R`・`T < B` でなければならない。満たさないファイルは警告を出してスキップする（処理は続ける）。
+- ピクセル位置は `round(幅 × L / 100)` のように四捨五入で求める。
+
+### 出力
+
+- RANGE コードを除いた名前で、**元画像と同じディレクトリ**に書き出す（`fig__10_20_90_80.png` → `fig.png`）。形式は拡張子どおり。
+- 元画像は残す。
+- 出力ファイルが既にあり `--force` が無ければ、そのファイルはエラーとして書き出さない（他のファイルの処理は続ける）。
+- `--dry-run` では切り抜かず、対象と出力先だけを表示する。
+
+MD からは切り抜き後の名前（`fig.png`）で参照する。merge の `copy-images: true`（既定）なら、merge が画像を `merge.image-dir` にコピーするので、`cropimagedirs` と `pandoc.resource-path` を揃える必要はない。
+
+### 終了コード
+
+| 条件 | 動作 | 終了コード |
+|---|---|---|
+| すべて成功、または RANGE 付き画像が 1 件も無い | 正常終了（対象なしは警告のみ） | 0 |
+| `cropimagedirs` のディレクトリが存在しない | エラー。切り抜きは 1 件も行わない | 1 |
+| 出力の既存（`--force` なし）・画像の読み書き失敗が 1 件以上 | 残りを処理したうえでエラー | 1 |
+| 入力 YAML の指定なし / 不在 | エラー | 2 / 3 |
 
 ---
 
@@ -49,7 +116,7 @@ pptmdmerge crop_to_pdf recipe.yaml --dry-run
 - いずれかのステップが非ゼロを返すと、以降のステップを実行せずに終了する。
 - エラーログに失敗したステップ名と終了コードを出力する。
 - `crop` ステップは `source.cropimagedirs` が未定義または対象画像なしの場合も  
-  非ゼロを返さないため（`crop` 単体の仕様に従う）、パイプラインは継続する。
+  非ゼロを返さないため（[crop](#crop) の終了コード）、パイプラインは継続する。指定したディレクトリが存在しない場合は 1 を返し、パイプラインはそこで止まる。
 
 ### `--force` の扱い
 
@@ -82,6 +149,7 @@ pptmdmerge ppt_to_pdf recipe.yaml --dry-run
 | `--yes-clear-dir` | merge 前の image-dir 全削除（clear-dir-before-merge）の確認を省略して削除する。`--force` では省略されない | 任意 |
 | `--rebuild` | `pptpdfexport` ステップで、出力 PDF がソース PPTX より新しくても再生成する（タイムスタンプによるスキップを無効化） | 任意 |
 | `--preprocess` | 各 `source.cropsrc.pptx` を前処理し、以降の pptx 利用ステップで前処理済み pptx を使用する（後述） | 任意 |
+| `--keep-preprocessed` | `--preprocess` で作った前処理済み pptx（と前処理のログ）を終了後も残す。既定では `--keep-work` を付けても削除する（後述） | 任意 |
 | `--deletecsl` `[on\|off]` | **無視される。** パイプラインでは CSL マーカーを一切処理しないため効果がない（指定すると警告を出す）。後述「CSL マーカーの扱い」参照 | 任意 |
 | `--deletecsp` `[on\|off]` | 前処理時に `#CSP#` を含むシェイプを削除する。引数省略（ベアフラグ）で `on`、`off` で明示無効、オプション自体を省略するとレシピ `indexer.deletecsp` に従う。`--preprocess` 指定時のみ有効 | 任意 |
 | `--closepptx` | `pptpdfexport` / `pptimgexport` / `pptmdexport` で処理完了後にファイルを close する（**省略時も close する**。COM ファイルロックを解放するため `ppt_to_pdf` ではデフォルト有効） | 任意 |
@@ -99,9 +167,9 @@ pptmdmerge ppt_to_pdf recipe.yaml --dry-run
 | 前処理の内容 | 単一ファイルに対する pptmerge。レシピの `procedure` は無視し、対象 pptx を `insertpptx`（`slides: all`）1 件として処理する。**一般マーカー処理のみ**（`--deletecsp`、`#TEMP#`/`#MEMO#`、`#CHAPTER#`/`#SECTION#`/`#SUBSECTION#`/`#STAY#` 等）と、レシピ `vars` による `{{v:..}}` 置換を適用する。`pptmerge.stylebase` は適用しない |
 | CSL マーカーの扱い | **一切処理しない**（後述） |
 | 出力ファイル名 | 元の pptx 名に `_preprocessed` を付加（例 `deck.pptx` → `deck_preprocessed.pptx`） |
-| 出力先 | `output.outputdir` |
+| 出力先 | `output.preprocessdir`。省略時は `output.outputdir`。相対パスは `output.outputdir` と同じ基準（`workdir`、無ければレシピ YAML のディレクトリ）で解決する。無ければ作成する |
 | 利用範囲 | 各ステップは前処理済み pptx を**読み込み**にのみ使用する。PDF 名や `export-note` / `export-image` の出力先は元の pptx の位置基準のまま |
-| 削除 | `--keep-work` 未指定時は、全ステップ完了後（`pandoc` 完了後）に前処理済み pptx を削除する |
+| 削除 | 前処理済み pptx は一時ファイルとして扱い、コマンド終了時に**成功・失敗にかかわらず**削除する（前処理の pptmerge ログ `<stem>_preprocessed_merge.log` も同時に削除し、前処理のために作ったディレクトリが空になればそれも削除する）。**`--keep-work` を付けても削除する**。残すときは `--keep-preprocessed` を付ける |
 
 Windows 専用（pptmerge が PowerPoint COM を使用する）。`--dry-run` 時は前処理を実行しない。
 
@@ -180,10 +248,11 @@ pptmdmerge ppt_to_transfer recipe.yaml --dry-run
 | `--force` | 全ステップで既存ファイルを上書きする | 任意 |
 | `--yes-clear-dir` | merge 前の image-dir 全削除（clear-dir-before-merge）の確認を省略して削除する。`--force` では省略されない | 任意 |
 | `--rebuild` | `pptpdfexport` ステップで、出力 PDF がソース PPTX より新しくても再生成する（タイムスタンプによるスキップを無効化） | 任意 |
-| `--preprocess` | 各 `source.cropsrc.pptx` を前処理し、以降の pptx 利用ステップで前処理済み pptx を使用する（[ppt_to_pdf の「前処理」](#前処理--preprocess)と同仕様。削除は `transfer` 完了後） | 任意 |
+| `--preprocess` | 各 `source.cropsrc.pptx` を前処理し、以降の pptx 利用ステップで前処理済み pptx を使用する（[ppt_to_pdf の「前処理」](#前処理--preprocess)と同仕様。終了時に削除） | 任意 |
 | `--deletecsl` `[on\|off]` | **無視される。** パイプラインでは CSL マーカーを一切処理しない（指定すると警告を出す） | 任意 |
 | `--deletecsp` `[on\|off]` | 前処理時に `#CSP#` を含むシェイプを削除する。ベアフラグで `on`、`off` で明示無効、省略でレシピ追従（`--preprocess` 指定時のみ有効） | 任意 |
-| `--keep-work` | 完了後に中間生成ファイル（後述）を削除せず残す。前処理済み pptx も保持する | 任意 |
+| `--keep-work` | 完了後に中間生成ファイル（後述）を削除せず残す。前処理済み pptx は残らない（`--keep-preprocessed` を使う） | 任意 |
+| `--keep-preprocessed` | `--preprocess` で作った前処理済み pptx（と前処理のログ）を終了後も残す。既定では `--keep-work` を付けても削除する（[ppt_to_pdf の「前処理」](#前処理--preprocess)参照） | 任意 |
 | `--no-check` | merge 直前の insertmd ドリフトゲート（[crop_to_pdf の insertmd ドリフトゲート](#insertmd-ドリフトゲート)と同仕様）をスキップする | 任意 |
 | `--source` `{puremd\|rendered\|merged}` | `transfer` ステップの転送対象 MD を選択する。`puremd`→`output.puremdfilename`、`rendered`→`output.renderedfilename`、`merged`→`output.mdfilename`。省略時は既定の `puremd`。指定時は `transfer.inputmd` より優先される | 任意 |
 
@@ -216,9 +285,9 @@ pptmdmerge ppt_to_transfer recipe.yaml --dry-run
 * `output.idresolvedfilename`（resolved YAML）
 * `output.renderedfilename`（render済み MD）
 * `output.puremdfilename`（puremd 処理済み MD）
-* `--preprocess` で生成した前処理済み pptx（`<stem>_preprocessed.pptx`）
-
 削除を1件以上行った場合は「`--keep-work` で残せる」旨を案内する。
+
+`--preprocess` で生成した前処理済み pptx（`<stem>_preprocessed.pptx`）は中間生成ファイルとは別扱いで、`--keep-work` に関係なく終了時に削除する（失敗時も削除）。残すときは `--keep-preprocessed` を付ける（[ppt_to_pdf の「前処理」](#前処理--preprocess)参照）。
 
 ### 進捗・完了メッセージ
 
@@ -250,9 +319,9 @@ WARNING: ...
 `ppt_to_transfer` との差分は次の 2 点のみ。
 
 * **`transfer` ステップを実行しない。** したがって `transfer.dataentry_input` / `transfer.slug` 等の `transfer:` セクションや `--source` オプションは不要（持たない）。
-* **中間生成ファイルの削除対象から `output.puremdfilename` を除外する。** puremd 処理済み MD はこのパイプラインの成果物なので、`--keep-work` を付けなくても削除されない。それ以外（`mdfilename` / `idcollectfilename` / `idresolvedfilename` / `renderedfilename`、および `--preprocess` 生成物）は `ppt_to_transfer` と同様に完了後に削除する。
+* **中間生成ファイルの削除対象から `output.puremdfilename` を除外する。** puremd 処理済み MD はこのパイプラインの成果物なので、`--keep-work` を付けなくても削除されない。それ以外（`mdfilename` / `idcollectfilename` / `idresolvedfilename` / `renderedfilename`）は `ppt_to_transfer` と同様に完了後に削除する（`--preprocess` 生成物は `--keep-preprocessed` 以外では常に削除）。
 
-固有オプションは `--workdir` / `--force` / `--rebuild` / `--preprocess` / `--deletecsl`（無視）/ `--deletecsp` / `--no-check` / `--keep-work` / `--yes-clear-dir` / `--transfer`（`--source` を除き `ppt_to_transfer` と同じ）。
+固有オプションは `--workdir` / `--force` / `--rebuild` / `--preprocess` / `--deletecsl`（無視）/ `--deletecsp` / `--no-check` / `--keep-work` / `--keep-preprocessed` / `--yes-clear-dir` / `--transfer`（`--source` を除き `ppt_to_transfer` と同じ）。
 
 `--transfer` を付けると、最後に `transfer` ステップを実行し、puremd 処理済み MD とその画像を `transfer.dataentry_input` へ転送する（`ppt_to_transfer` と同じく `transfer:` セクションが必要）。転送対象 MD の優先順位は `transfer.inputmd` > `output.puremdfilename`。`ppt_to_transfer` と違い、puremd 処理済み MD は成果物として残す。
 
@@ -271,7 +340,7 @@ pptmdmerge ppt_to_puremd recipe.yaml --transfer   # = ppt_to_transfer（ただ�
 
 * **中間生成ファイルの削除対象から `output.puremdfilename` を除外する**（`ppt_to_notecom` と同じ）。同じ実行結果から `transfer --source puremd` や `notecomexport` を続けて実行できるようにするため。`output.githubmdfilename` も成果物なので削除しない。
 
-固有オプションは `ppt_to_puremd` と同じ（`--workdir` / `--force` / `--rebuild` / `--preprocess` / `--deletecsl`（無視）/ `--deletecsp` / `--no-check` / `--keep-work` / `--yes-clear-dir` / `--transfer`）。
+固有オプションは `ppt_to_puremd` と同じ（`--workdir` / `--force` / `--rebuild` / `--preprocess` / `--deletecsl`（無視）/ `--deletecsp` / `--no-check` / `--keep-work` / `--keep-preprocessed` / `--yes-clear-dir` / `--transfer`）。
 
 `--transfer` を付けると、最後に `transfer` ステップを実行し、GitHub 表示用 MD（`output.githubmdfilename`）とその画像を `transfer.dataentry_input` へ転送する（`transfer:` セクションが必要）。githubmd が出力した `<img src="...">` の画像も、`![](...)` と同じく `{slug}/` へコピーしてパスを書き換える。転送対象 MD の優先順位は `transfer.inputmd` > `output.githubmdfilename`。
 
@@ -292,7 +361,7 @@ pptmdmerge ppt_to_githubmd recipe.yaml --transfer
 * **`--source` は `notecomexport` の変換対象 MD を選ぶ**（`puremd` 既定 / `rendered` / `merged`）。指定時は `notecomexport.inputmd` より優先される。
 * **中間生成ファイルの削除対象から `output.puremdfilename` を除外する**（`ppt_to_puremd` と同じ）。note.com と Astro の両方へ出したい場合、`ppt_to_notecom` の完了後に単体 `transfer --source puremd` を続けて実行できるようにするため。
 
-固有オプションは `--workdir` / `--force` / `--rebuild` / `--preprocess` / `--deletecsl`（無視）/ `--deletecsp` / `--no-check` / `--keep-work` / `--yes-clear-dir` / `--source`。
+固有オプションは `--workdir` / `--force` / `--rebuild` / `--preprocess` / `--deletecsl`（無視）/ `--deletecsp` / `--no-check` / `--keep-work` / `--keep-preprocessed` / `--yes-clear-dir` / `--source`。
 
 ```bash
 pptmdmerge ppt_to_notecom recipe.yaml
@@ -330,7 +399,7 @@ pptmdmerge ppt_build recipe.yaml                                # 出力指定�
 | `--pptx` | `pptmerge` | `output.pptxfilename`（結合済み pptx） | `pptmerge`（詳細は [`--pptx`（pptmerge）](#--pptxpptmerge)） |
 
 * `render` の後の段は `puremd` → `githubmd` → `notecomexport` → `transfer` → `pptmerge` → `pandoc` の順に、選んだものだけ実行する。`puremd` は MD 系の出力のどれかを選べば 1 回だけ入る。**`pandoc` は最後**に回す（最も時間がかかり失敗しやすいため。PDF が失敗しても MD 系の成果物は残る）。`pptmerge`（`--pptx`）も PowerPoint を操作して時間がかかるので MD 系の後、`pandoc` の直前に置く。
-* 中間生成ファイルの削除は、各出力に対応する `ppt_to_*` が残すファイルの和集合を残し、それ以外を削除する（`--pdf` なら `output.renderedfilename`、`--puremd` / `--githubmd` / `--notecom` なら `output.puremdfilename` を残す）。`--keep-work` で全て残す。
+* 中間生成ファイルの削除は、各出力に対応する `ppt_to_*` が残すファイルの和集合を残し、それ以外を削除する（`--pdf` なら `output.renderedfilename`、`--puremd` / `--githubmd` / `--notecom` なら `output.puremdfilename` を残す）。`--keep-work` で全て残す（前処理済み pptx は `--keep-preprocessed` のときだけ残す。`--pptx` の `pptmerge` 段が作った前処理済み pptx もパイプラインの最後にまとめて削除する）。
 * `--pdf` を含むときは `ppt_to_pdf` と同じく、`source.cropsrc` のスライド PDF と成果物 PDF のパス衝突を開始前に検査する。
 
 ### `--transfer` の転送元
@@ -353,7 +422,7 @@ pptmdmerge ppt_build recipe.yaml                                # 出力指定�
 * **`pptmerge` 段にだけ効くオプション**: `--deletecsl`（結合済み pptx の CSL 処理）、`--pptxnumbering`（`indexer.pptxnumbering` を上書き）。`--pptx` なしで指定すると無視して警告する。
 * **両方に効くオプション**: `--deletecsp`（前処理と結合済み pptx）、`--rebuild`（`pptpdfexport` の PDF と結合済み pptx を作り直す）、`--preprocess`（`source.cropsrc.pptx` に加え、`pptmerge` 段では procedure の insertpptx 元も前処理する。`pptmerge --preprocess` と同じ）、`--no-check`（insertmd のドリフトゲートに加え insertpptx のドリフトチェックも省く）。
 
-固有オプションは出力オプションのほか `--workdir` / `--force` / `--rebuild` / `--preprocess` / `--deletecsl`（`--pptx` 時のみ有効）/ `--deletecsp` / `--pptxnumbering`（`--pptx` 時のみ有効）/ `--no-check` / `--keep-work` / `--yes-clear-dir` / `--source`。
+固有オプションは出力オプションのほか `--workdir` / `--force` / `--rebuild` / `--preprocess` / `--deletecsl`（`--pptx` 時のみ有効）/ `--deletecsp` / `--pptxnumbering`（`--pptx` 時のみ有効）/ `--no-check` / `--keep-work` / `--keep-preprocessed` / `--yes-clear-dir` / `--source`。
 
 ---
 

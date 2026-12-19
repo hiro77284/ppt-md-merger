@@ -29,7 +29,7 @@
 | [spec/md_pipeline.md](spec/md_pipeline.md) | MD 結合パイプライン: merge / idcollect / bookindexcollect / idresolve / render |
 | [spec/pptx.md](spec/pptx.md) | PPTX 系: pptmerge / pptimgexport / pptmdexport / pptyamlexport / pptpdfexport |
 | [spec/output_formats.md](spec/output_formats.md) | 出力変換: pandoc / puremd / githubmd / 表紙 / transfer |
-| [spec/pipelines.md](spec/pipelines.md) | パイプライン: crop_to_pdf / ppt_to_pdf / ppt_to_transfer / ppt_to_puremd / ppt_to_githubmd / ppt_to_notecom / ppt_build |
+| [spec/pipelines.md](spec/pipelines.md) | パイプライン: crop / crop_to_pdf / ppt_to_pdf / ppt_to_transfer / ppt_to_puremd / ppt_to_githubmd / ppt_to_notecom / ppt_build |
 | [spec/validation.md](spec/validation.md) | 検証系: checkgen / checkverify / validate / explain |
 
 ## データ形式（YAML スキーマ）

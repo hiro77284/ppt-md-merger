@@ -59,7 +59,7 @@ _TOP_LEVEL_KEYS = frozenset({
 _INPUT_KEYS: frozenset[str] = frozenset()
 
 _OUTPUT_KEYS = frozenset({
-    "outputdir", "force",
+    "outputdir", "preprocessdir", "force",
     "targetbasefilename",
     "mdfilename", "idcollectfilename", "idresolvedfilename", "bookindexfilename",
     "renderedfilename", "pdffilename", "htmlfilename",
@@ -250,10 +250,18 @@ def validate_recipe(recipe: dict) -> list[str]:
             if op == "insertpptx":
                 warnings.extend(f"procedure[{i}]({op}): {msg}" for msg in insertpptx_numbering_errors(item))
                 numbering_keys = [k for k in INSERTPPTX_NUMBERING_KEYS if k in item]
-                if numbering_keys and pptxnumbering not in ("chapter_section", "chapt_section"):
+                if pptxnumbering == "section":
+                    # section モードでは章・小節のキーは使わない（section / nonumbering / stay は有効）
+                    ignored = [k for k in numbering_keys if k in ("chapter", "subsection")]
+                    if ignored:
+                        warnings.append(
+                            f"procedure[{i}]({op}): {', '.join(ignored)} は"
+                            " indexer.pptxnumbering: section では無視されます（section だけが有効です）"
+                        )
+                elif numbering_keys and pptxnumbering not in ("chapter_section", "chapt_section"):
                     warnings.append(
                         f"procedure[{i}]({op}): {', '.join(numbering_keys)} は"
-                        " indexer.pptxnumbering: chapter_section のときだけ有効です（無視されます）"
+                        " indexer.pptxnumbering: chapter_section / section のときだけ有効です（無視されます）"
                     )
 
     # vars: 値に生 LaTeX（\cmd や {=fmt}）が無いか。{{v:}} は実データ置換専用。

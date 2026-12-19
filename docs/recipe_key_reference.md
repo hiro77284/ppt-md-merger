@@ -50,6 +50,7 @@
 | キー                            | mg  | ic  | ir  | rd  | pd  | ur  | pm  | ie  | me  | pe  | cr  | tr  | 備考                                                                    |
 | ----------------------------- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --------------------------------------------------------------------- |
 | `output.outputdir`            |  W  |  R  |  R  |  R  |  R  |  R  |  W  |     |     |     |     |  R  | 省略時は `workdir` と同じディレクトリ                                              |
+| `output.preprocessdir`        |     |     |     |     |     |     |  W  |     |     |     |     |     | `pptmerge` / `ppt_build` / `ppt_to_*` の `--preprocess` の前処理済み pptx（`<stem>_preprocessed.pptx`）の出力先。省略時は `output.outputdir`。相対パスは `outputdir` と同じ基準。終了時に削除（`--keep-preprocessed` で残す） |
 | `output.force`                |  R  |  R  |  R  |  R  |  R  |  R  |  R  |  R  |  R  |  R  |  R  |  R  | `true` で全コマンドに `--force` 相当（既存出力の上書き。clear-dir-before-merge の削除承認にはならない） |
 | `output.targetbasefilename`   |  R  |  R  |  R  |  R  |  R  |  R  |  R  |     |     |     |     |     | 出力ファイル名のベース部分。指定すると他の出力キーを省略時に自動生成。拡張子を含む場合は警告して除去                    |
 | `output.mdfilename`           |  W  |  R  |     |  R  |     |     |     |     |     |     |     |     | 省略時は `targetbasefilename` から自動生成                                      |
@@ -210,14 +211,14 @@ include-in-header:
 
 | キー | ir | rd | pm | 備考 |
 | ---- |:--:|:--:|:--:| ---- |
-| `indexer.pptxnumbering` |  | R | R | `no`（既定）/ `chapter_section` / `idresolve`。従来の `chapt_section` も `chapter_section` と同じ意味で受け付ける |
+| `indexer.pptxnumbering` |  | R | R | `no`（既定）/ `chapter_section` / `section` / `idresolve`。従来の `chapt_section` も `chapter_section` と同じ意味で受け付ける。`section` は章を使わず `#SECTION#` から `1)`、`2)`… と 1 階層で連番を付ける |
 | `indexer.autoid` |  |  |  | **merge** が参照。`true` で、結合済み MD の `#`/`##`/`###` 見出しのうち `{{#id:}}` の無いものに `{{#id:chapter/section/subsection:AUTOHEAD:N}}` を自動で付ける（既定 `false`。原稿は書き換えない）。番号が付くのは `pptxnumbering` が `no` 以外のとき（`idresolve` 推奨）。スライドタイトルには効かない。詳細は `docs/spec/md_pipeline.md`「#id の自動付与」 |
-| `indexer.delimiter` | R |  | R | 節番号の区切り文字。既定 `"."` |
+| `indexer.delimiter` | R |  | R | 節番号の区切り文字。既定 `"."`（`section` モードでは使わない） |
 | `indexer.separator` | R |  | R | 番号とタイトルの区切り文字。既定 `") "` |
-| `indexer.chapter_marker` |  |  | R | 既定 `"#CHAPTER#"`。`chapter_section` モードのみ。`"#CHAPTER#"`（既定）か `"#CHAPT#"` のときは両方の記法を章マーカーとして扱う。それ以外の文字列ではその文字列だけ |
-| `indexer.section_marker` |  |  | R | 既定 `"#SECTION#"`。`chapter_section` モードのみ |
+| `indexer.chapter_marker` |  |  | R | 既定 `"#CHAPTER#"`。`chapter_section` モードのみ（`section` モードでは無視）。`"#CHAPTER#"`（既定）か `"#CHAPT#"` のときは両方の記法を章マーカーとして扱う。それ以外の文字列ではその文字列だけ |
+| `indexer.section_marker` |  |  | R | 既定 `"#SECTION#"`。`chapter_section` / `section` モード |
 | `indexer.subsection_marker` |  |  | R | 既定 `"#SUBSECTION#"`。`chapter_section` モードのみ |
-| `indexer.stay_marker` |  |  | R | 既定 `"#STAY#"`。`chapter_section` モードのみ |
+| `indexer.stay_marker` |  |  | R | 既定 `"#STAY#"`。`chapter_section` / `section` モード |
 | `indexer.deletecsl` |  |  | R | **結合済み pptx** に対する CSL 処理。true=CSL スライド削除処理 / false=CSL マーカー消去処理。個別 pptx の前処理と ppt_to_* パイプラインでは参照されない |
 | `indexer.deletecsp` |  |  | R | `#CSP#` シェイプを削除するか |
 
@@ -252,7 +253,7 @@ include-in-header:
 | `procedure[].insertvfillpagebreak` | R |  | R | （version 2 以降）値なし。`insertvfill` + `insertpagebreak` の 2 行の略記で、読み込み時に展開される（`pm` では無視）。詳細は `docs/spec/md_pipeline.md`「下を埋めて改ページ」 |
 | `procedure[].group` | R |  | R | （version 2 以降）項目のリストを束ねる。同じ要素の `when:` が配下の全項目に掛かる（項目自身の `when:` とは AND、入れ子可）。書けるキーは `group` / `when` / `description`。読み込み時に展開される。詳細は `docs/spec/md_pipeline.md` |
 | `separator.enabled` |  |  | R | `insertpptx` 間に空白スライドを挿入するか |
-| `log.filename` |  |  | R | 省略時は `<pptxfilename_stem>_merge.log` |
+| `log.filename` |  |  | R | 省略時は `<pptxfilename_stem>_merge.log`。`log___TIMESTAMP__.txt` のように特殊定数 `__TIMESTAMP__`（処理開始日時 `YYYYMMDD_hhmmss`）を入れられる（`docs/md_merge_spec.md` 5.2） |
 | `log.dir` |  |  | R | 省略時は `output.outputdir`。`workdir` 基準 |
 | `log.level` |  |  | R | 既定 `info` |
 | `log.duplicate` |  |  | R | `stdout` / `stderr` / 省略 |

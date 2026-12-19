@@ -925,6 +925,7 @@ pptmdmerge render recipe.yaml
 | ------------------------ | --------------------- |
 | `no`（省略時の既定）     | スキップ（見出しタイトルを変更しない） |
 | `chapter_section`（従来の `chapt_section` も同じ） | 実行する |
+| `section`                | 実行する |
 | `idresolve`              | 実行する |
 
 ID マーカー行のコメント変換・参照変換・変数置換は `pptxnumbering` の値に関わらず常に行う。
